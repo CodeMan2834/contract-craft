@@ -1,671 +1,212 @@
-# ContractCraft · 合约工坊
+<p align="center">
+  <h1 align="center">⚒️ ContractCraft · 合约工坊</h1>
+  <p align="center">
+    <em>AI Agent-powered Smart Contract Development Platform</em>
+    <br/>
+    <em>自然语言 → 智能合约 · 安全审计 · 一键部署</em>
+  </p>
+  <p align="center">
+    <a href="https://github.com/CodeMan2834/contractcraft_hackathon/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+    <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python">
+    <img src="https://img.shields.io/badge/solidity-%5E0.8.20-orange" alt="Solidity">
+    <img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs Welcome">
+    <img src="https://img.shields.io/badge/offline%20demo-ready-success" alt="Offline Demo">
+  </p>
+</p>
 
-> 库帕思黑客松 2026 参赛项目
-> 选题方向：智能合约代码自动生成（数据集团）
-> 核心标签：AI Agent · Solidity · 安全审计 · 沙箱部署
-
----
-
-## 目录
-
-- [产品使用流程 — 步步可见的设计](#产品使用流程--步步可见的设计)
-- [设计理念 — 为什么要做 ContractCraft](#设计理念--为什么要做-contractcraft)
-- [核心架构 — Agentic 四步流水线](#核心架构--agentic-四步流水线)
-- [设计模式与优势](#设计模式与优势)
-- [功能全景](#功能全景)
-- [技术栈](#技术栈)
-- [快速开始](#快速开始)
-- [演示视频方案](#演示视频方案)
-- [迭代路线图 — 未来展望](#迭代路线图--未来展望)
-
----
-
-## 产品使用流程 — 步步可见的设计
-
-以下从用户输入到合约产出的完整流程，每一步都体现了 ContractCraft 的设计理念。
-
-```
-用户打开 http://localhost:8080
-         │
-         ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│ ① 输入层：两种输入方式                                                │
-│                                                                      │
-│  ┌─────────────────────────┐    ┌────────────────────────────────┐   │
-│  │ 方式A: 自然语言描述       │    │ 方式B: 上传 PRD 文档            │   │
-│  │                         │    │                                │   │
-│  │  "多签钱包，10 个管理员，│    │  📄 .md / .txt / .docx / .pdf  │   │
-│  │   至少 5 人签名才能交易"  │    │                                │   │
-│  │                         │    │  三级提炼 Pipeline 自动处理      │   │
-│  │  或点击示例卡片快捷填入   │    │  Tier 1: 全文直传 (< 4k)        │   │
-│  └───────────┬─────────────┘    │  Tier 2: LLM 提炼 (有 Key)      │   │
-│              │                  │  Tier 3: 关键词提取 (无 Key)     │   │
-│              │                  └──────────┬─────────────────────┘   │
-│              │                             │                         │
-│              └──────────┬──────────────────┘                         │
-│                         ▼                                            │
-│              输入校验: 非合约输入引导                                  │
-│              ┌─────────────────────┐                                 │
-│              │  "今天天气怎么样" → ❌ 跳过生成                          │
-│              │  ↳ 显示引导信息: "请输入合约相关需求" + 示例             │
-│              │  设计点: 防止盲目生成，保护用户体验                      │
-│              └─────────────────────┘                                 │
-└──────────────────────────────────────────────────────────────────────┘
-         │  POST /api/generate
-         ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│ ② 感知层：意图解析                                                    │
-│                                                                      │
-│  输入 → intent_parser.py (LLM / Mock)                                 │
-│                                                                      │
-│  ┌─────────────────────────────────────────────┐                     │
-│  │ 输出: IntentResult                          │                     │
-│  │  {                                          │                     │
-│  │    contract_type: "multisig",   ← 合约类型   │                     │
-│  │    confidence: 0.95,            ← 置信度     │                     │
-│  │    params: {                   ← 参数提取    │                     │
-│  │      owners: 10,                          │                     │
-│  │      required: 5                          │                     │
-│  │    }                                       │                     │
-│  │  }                                          │                     │
-│  └─────────────────────────────────────────────┘                     │
-│                                                                      │
-│  设计点: 对话记忆感知                                                  │
-│  ┌─────────────────────────────────────────────┐                     │
-│  │  "加上增发功能"     → is_modification = True  → 迭代修改模式        │
-│  │  "帮我重新生成一个" → is_modification = False → 新建模式            │
-│  │  (force-new 关键词优先判断，防止误判)                               │
-│  └─────────────────────────────────────────────┘                     │
-└──────────────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│ ③ 决策层：双轨生成引擎                                                │
-│                                                                      │
-│          ┌──────────────────────────┐                                 │
-│          │  置信度 ≥ 0.8 且类型已知?  │                                 │
-│          └────────────┬─────────────┘                                 │
-│                   Yes │            No                                 │
-│          ┌────────────▼────┐  ┌────▼─────────────────────┐           │
-│          │ 模板模式          │  │ AI 自由生成               │           │
-│          │                 │  │                          │           │
-│          │  template_lib    │  │ LLM + Solidity 安全约束 │           │
-│          │  6 种 f-string   │  │ + 后处理校验             │           │
-│          │  确定性输出       │  │ 灵活适应自定义需求        │           │
-│          │  < 1 秒          │  │ 5~15 秒 (取决于 LLM)    │           │
-│          └────────┬─────────┘  └────┬────────────────────┘           │
-│                   │                 │                                │
-│                   └────────┬────────┘                                │
-│                            ▼                                         │
-│                    Solidity 源码                                      │
-│                                                                      │
-│  设计点: 策略模式 — 模板与 LLM 互补，速度和灵活性兼得                    │
-│  ┌────────────────────────────────────────────────────┐              │
-│  │  模板: ERC20 / ERC721 / ERC1155 / 多签 / Vesting   │              │
-│  │        / Staking                                  │              │
-│  │  AI:  拍卖、众筹、空投、借贷...任何自定义逻辑        │              │
-│  └────────────────────────────────────────────────────┘              │
-└──────────────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│ ④ 执行层-审计                                                         │
-│                                                                      │
-│  security_audit.py — 双引擎策略                                       │
-│                                                                      │
-│  ┌──────────────────────────────────────────────────┐                │
-│  │ 优先: Slither 引擎 (工业级，已安装时自动启用)       │                │
-│  │ 保底: 20+ 内置静态分析规则 (零依赖，始终可用)       │                │
-│  └──────────────────────────────────────────────────┘                │
-│                                                                      │
-│  评分卡机制:                                                          │
-│  基础分 100 - 高危×30 - 中危×10 - 低危×3 = 最终评分                   │
-│                                                                      │
-│  输出: SecurityReport { score: 67, risks: [...] }                    │
-│                                                                      │
-│  设计点: 行号定位 + 可读描述 (v2 改进)                                  │
-│  ┌────────────────────────────────────────────────────┐              │
-│  │ 🔴 [HIGH] 使用低级别 call{value}（需检查返回值）     │              │
-│  │     第 34 行: msg.sender.call{value:balance}("")   │              │
-│  │     修复指引: 用(bool success,)接收并require检查    │              │
-│  └────────────────────────────────────────────────────┘              │
-└──────────────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│ ⑤ 修复层：FixAgent 审计驱动闭环                                        │
-│                                                                      │
-│  ┌─ 评分 ≥ 80? ──▶ 直接进入部署 (安全达标)                            │
-│  │                                                                   │
-│  ├─ 评分 < 80? ──▶ 用户看到修复按钮                                    │
-│  │                    │                                               │
-│  │                    ▼                                               │
-│  │           ┌──────────────────┐                                    │
-│  │           │ 🤖 AI 自动修复    │                                    │
-│  │           └────────┬─────────┘                                    │
-│  │                    │                                               │
-│  │           ┌────────▼─────────────────────────────────┐            │
-│  │           │ 修复引擎 (双模式)                          │            │
-│  │           │  LLM 模式: 风险报告 → LLM 智能修复         │            │
-│  │           │  Mock 模式: 规则驱动确定性修复              │            │
-│  │           │    - tx.origin → msg.sender               │            │
-│  │           │    - call{value} → 添加返回值检查           │            │
-│  │           │    - 补充 SPDX / pragma / constructor      │            │
-│  │           └────────┬─────────────────────────────────┘            │
-│  │                    │                                               │
-│  │           ┌────────▼─────────────────────────────────┐            │
-│  │           │ 重新审计 → 评分提升?                        │            │
-│  │           │  是 → 展示修复结果，用户可再次修复           │            │
-│  │           │  否 → 自动降级到规则修复 (v2 改进)          │            │
-│  │           └─────────────────────────────────────────┘            │
-│  │                                                                   │
-│  设计点: 审计驱动闭环 — 安全评分反哺生成器，可多轮迭代                   │
-│  ┌────────────────────────────────────────────────────┐              │
-│  │ 修复前: 评分 45  ⬆                                │              │
-│  │ 修复后: 评分 78  (用户可继续点"再次修复")           │              │
-│  └────────────────────────────────────────────────────┘              │
-└──────────────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│ ⑥ 执行层-部署                                                         │
-│                                                                      │
-│  评分 ≥ 50 自动触发                                                    │
-│  ┌──────────────────────────────────────────────────┐                │
-│  │ deploy_runner.py + Hardhat Network                │                │
-│  │                                                  │                │
-│  │ 1. 自动推导构造函数参数                             │                │
-│  │ 2. OZ v5→v4 兼容修正 (import 路径 + syntax)        │                │
-│  │ 3. 编译 → 部署 → 返回地址 + Gas                    │                │
-│  └──────────────────────────────────────────────────┘                │
-│                                                                      │
-│  输出:                                                               │
-│  ✅ 部署成功                                                        │
-│  合约地址: 0x5FbD...a3aa                                             │
-│  Gas 消耗: 1,718,531                                                 │
-└──────────────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│ ⑦ 结果展示                                                           │
-│                                                                      │
-│  三个标签页切换查看:                                                   │
-│  ┌──────────┬──────────────┬──────────┐                              │
-│  │ 📄 合约代码 │ 🛡️ 安全报告  │ 📦 部署信息 │                             │
-│  │           │              │          │                              │
-│  │ 高亮语法  │ 评分环 +    │ 地址 +   │                              │
-│  │ 一键复制  │ 风险明细    │ Gas +    │                              │
-│  │           │ + 修复按钮   │ 测试结果 │                              │
-│  └──────────┴──────────────┴──────────┘                              │
-│                                                                      │
-│  左侧: 对话历史列表 (可折叠、可逐条删除)                                │
-│  点击历史条目可恢复查看                                                │
-└──────────────────────────────────────────────────────────────────────┘
-
-设计亮点一览:
-┌─────────────────────────────────────────────────────────────────────┐
-│ 🔄 闭环流程: 输入 → 解析 → 生成 → 审计 → 修复 → 部署 → 展示          │
-│ 🎯 双轨策略: 模板保证确定性 + LLM 保证灵活性                           │
-│ 🛡️ 安全内置: 审计 + 修复闭环，不需第三方                               │
-│ 📋 智能输入: NL + PRD 双通道，非合约输入引导                           │
-│ 🧠 对话记忆: 智能判断迭代/新建，避免上下文混淆                          │
-│ ⚡ 零配置可用: 无 API Key 也能完整运行                                 │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
-### 痛点
-
-智能合约开发面临三重壁垒：
-
-| 壁垒 | 传统方式 | 成本 |
-|------|---------|------|
-| **语言门槛** | 需精通 Solidity + OpenZeppelin + Hardhat 工具链 | 学习周期 2~4 周 |
-| **审计门槛** | 依赖第三方审计公司 | 数千~数万美元 + 数天~数周 |
-| **环境门槛** | 需配置节点、测试网 ETH、调试工具 | 环境搭建 1~2 天 |
-
-### 我们的答案
-
-**用 AI Agent 抽象掉复杂性，让研发人员只关注"我要什么"，而不是"怎么实现"。**
-
-ContractCraft 不是一个简单的代码生成器，而是一个**完整的智能合约开发 Agent**——它理解需求、生成代码、审查安全、部署验证，形成闭环。
+<p align="center">
+  <b>English</b> · <a href="#quick-start">Quick Start</a> · <a href="#features">Features</a> · <a href="#architecture">Architecture</a>
+  <br/>
+  <b>中文</b> · <a href="#快速开始">快速开始</a> · <a href="#核心功能">核心功能</a> · <a href="#架构">架构</a>
+</p>
 
 ---
 
-## 核心架构 — Agentic 四步流水线
+Describe your smart contract in natural language → ContractCraft handles the rest: **intent parsing, code generation, security audit, auto-fix, and sandbox deployment** — all in one pipeline.
 
-系统架构模仿**人类专家编写合约的认知流程**：
+用自然语言描述你的合约需求 → ContractCraft 自动完成 **意图解析、代码生成、安全审计、自动修复、沙箱部署** 全流程。
 
-```
-用户输入 (NL / PRD 文档)
-        │
-   ┌─────▼──────────────────────────────────────┐
-   │  感知层 (Perception)                        │
-   │  intent_parser.py + prd_parser.py          │
-   │  ── NL → 结构化意图                         │
-   │  ── PRD 三级提炼 Pipeline                   │
-   └─────────────────┬──────────────────────────┘
-                      │  IntentResult
-                      │  {contract_type, params, confidence}
-                      ▼
-   ┌─────────────────────────────────────────────┐
-   │  决策层 (Decision)                          │
-   │  dual_generator.py                         │
-   │                                             │
-   │  置信度 ≥ 0.8? ──Yes──▶ template_lib.py    │
-   │                       6 种确定性模板 (1秒)  │
-   │                        │                    │
-   │          └──No──▶ LLM 自由生成              │
-   │                   Solidity 安全约束 + 后处理 │
-   └─────────────────┬──────────────────────────┘
-                      │  Solidity 源码
-                      ▼
-   ┌─────────────────────────────────────────────┐
-   │  执行层 - 审计 (Execution: Audit)            │
-   │  security_audit.py                         │
-   │  ── 20+ 静态分析规则                         │
-   │  ── 评分卡 + 风险明细                        │
-   └─────────────────┬──────────────────────────┘
-                      │  安全报告 (score + risks)
-                      ▼
-   ┌─────────────────────────────────────────────┐
-   │  执行层 - 部署 (Execution: Deploy)           │
-   │  deploy_runner.py + deploy.js               │
-   │  ── OZ v5→v4 兼容修正                       │
-   │  ── 构造参数自动推导                         │
-   │  ── Hardhat 沙箱一键部署                     │
-   └─────────────────┬──────────────────────────┘
-                      │  部署结果 (address + gas)
-                      ▼
-                   用户看到结果
-```
-
-### 设计亮点
-
-#### 1. 感知层 — 多模态输入理解
-
-不只支持自然语言输入，还支持 **PRD 文档上传**（.md/.txt/.docx/.pdf）。文档内容经过**三级智能提炼 Pipeline**：
-
-```
-PRD 文档 ──▶ extract_text()
-    │
-    ├── 全文 < 4k 字符 ──────▶ 全文直传（无损）
-    ├── ≥ 4k + 有 API Key ──▶ LLM 提炼结构化摘要
-    └── ≥ 4k + 无 API Key ──▶ 关键词扫描提取（零外部依赖）
-```
-
-**优势**: 短文档无损传递，长文档智能压缩，无 API Key 也能解析。
-
-#### 2. 决策层 — 双轨生成引擎
-
-这是系统的核心设计决策：
-
-```
-          ┌──────────────────┐
-          │  意图解析器       │
-          │  (LLM / Mock)    │
-          └────────┬─────────┘
-                   │ confidence
-                   ▼
-     ┌───────────────────────────┐
-     │  置信度 ≥ 0.8 且类型已知? │
-     └───────┬───────────┬───────┘
-          Yes│           │No
-             ▼           ▼
-     ┌────────────┐ ┌──────────────┐
-     │ 模板编译    │ │ LLM 自由生成 │
-     │ f-string   │ │ 安全约束提示 │
-     │ < 1 秒    │ │ 后处理校验   │
-     │ 确定性输出 │ │ 灵活适应    │
-     └────────────┘ └──────────────┘
-```
-
-**设计意图**:
-- **模板模式**: 对于标准场景（ERC20、NFT、多签等），用确定性模板保证**质量 + 速度**
-- **AI 模式**: 对于自定义需求，用 LLM 保证**灵活性**
-- 两者互补，而非替代关系
-
-#### 3. 执行层 — 审计与部署
-
-**安全审计内置化**：不依赖第三方审计服务，20+ 静态分析规则覆盖常见漏洞，秒级输出评分和风险明细。评分 ≥ 50 自动触发部署，不足时提示修改。
-
-**沙箱部署自动化**：内置 Hardhat 网络，自动处理构造函数参数推导、OpenZeppelin 版本兼容、合约文件管理等繁琐事务。
+> 🏆 Kupasi Hackathon 2026 — Data Group Challenge
+>
+> 🚀 **No API key required** — Mock mode works fully offline with zero configuration.
+> **无需 API Key** — Mock 模式下无需任何配置即可完整运行。
 
 ---
 
-## 设计模式与优势
-
-### 采用的架构模式
-
-| 模式 | 应用位置 | 解决的问题 |
-|------|---------|-----------|
-| **Pipeline / Chain of Responsibility** | 4 步处理流水线 (感知→决策→审计→部署) | 将复杂流程拆解为独立可替换的阶段，每步可单独测试、降级、扩展 |
-| **Strategy Pattern** | 双轨生成 (TemplateStrategy vs LLMStrategy) | 不同场景使用不同生成策略，互不干扰，新增策略不影响现有逻辑 |
-| **Adapter Pattern** | LLM 客户端抽象层 (DeepSeek/OpenAI/SiliconFlow/自定义) | 统一接口屏蔽多提供商差异，运行时动态切换，无需重启 |
-| **Template Method** | 6 种合约模板 (f-string 参数注入) | 合约通用结构固化，参数化差异点，保证输出质量 |
-| **Facade Pattern** | `/api/generate` 单一端点 | 对外暴露简洁接口，隐藏内部 4 步复杂流水线 |
-| **Graceful Degradation** | Mock 模式降级机制 | 无 API Key 时功能完整可用，无需配置即可演示 |
-
-### 核心竞争优势
-
-1.  **零配置可用** — 无 LLM API Key、无 Slither、无外部服务，开箱即用
-2.  **确定性 + 灵活性的平衡** — 模板保证标准场景质量，LLM 覆盖长尾需求
-3.  **全流程闭环** — 从需求到部署在同一界面完成，无需切换工具链
-4.  **对话记忆** — 支持多轮迭代修改，Agent 记住上下文，不用每次重复描述
-5.  **非合约输入引导** — 检测到非合约相关输入时，自动展示示例引导，而非盲目生成代码
-6.  **参数智能提取** — Mock 模式下也能从自然语言中提取合约参数（管理员数、确认数、解锁时长等）
-
----
-
-## 功能全景
-
-### 1. 自然语言驱动的合约生成
-
-| 场景 | 输入示例 | 模式 | 耗时 |
-|------|---------|------|------|
-| 标准 ERC20 | "总量 100 万，支持增发和销毁" | 模板 | < 1 秒 |
-| 多签钱包 | "10 个管理员，至少 5 人签名" | 模板 | < 1 秒 |
-| NFT 合集 | "带白名单铸造的 ERC721" | 模板 | < 1 秒 |
-| 线性解锁 | "锁仓 180 天，悬崖期 30 天" | 模板 | < 1 秒 |
-| 质押挖矿 | "质押 USDT 挖 MYT" | 模板 | < 1 秒 |
-| 自定义需求 | "众筹平台，支持项目创建和捐赠" | AI 生成 | 5-15 秒 |
-
-### 2. 对话记忆与迭代修改
-
-- 同一会话内，输入"加上增发功能"会自动识别为**修改请求**，基于上一次代码修改
-- 输入"帮我重新生成一个"自动识别为**新建请求**，不会错误迭代
-- 历史记录可折叠查看、可逐条删除
-
-### 3. PRD 文档上传
-
-- 支持 .md / .txt / .docx / .pdf 格式
-- 上传后自动填充默认 prompt，用户可直接生成
-- 文档内容与用户输入合并为生成上下文
-
-### 4. 安全审计
-
-- 20+ 静态分析规则：重入攻击、未授权访问、整数溢出、Gas 浪费、中心化风险...
-- 评分卡：基础分 100，高风险 -30，中风险 -10，低风险 -3
-- 支持 Slither 集成（系统已安装时自动启用）
-
-### 5. 沙箱部署
-
-- 内置 Hardhat Network，无需测试网 ETH
-- 自动推导构造函数参数（已知模板按类型匹配，AI 生成按 Solidity 类型）
-- OZ v5→v4 兼容修正（import 路径 + syntax 转换）
-- 返回合约地址 + Gas 消耗
-
-### 6. 多 LLM 提供商支持
-
-- 运行时动态配置：DeepSeek（默认）、OpenAI、SiliconFlow、自定义
-- 无 API Key 自动降级 Mock 模式，功能完全可用
-- Mock 模式下也支持参数提取（正则 + 关键词）
-
----
-
-## 技术栈
-
-| 层次 | 技术 |
-|------|------|
-| 后端框架 | Python FastAPI |
-| 合约工具链 | Hardhat v2.19 + ethers v6 |
-| 合约库 | OpenZeppelin v4.9.6 |
-| 代码生成 | 自研 f-string 模板引擎 / LLM（OpenAI 兼容） |
-| 安全审计 | 自研 20+ 静态分析规则（可集成 Slither） |
-| 文档解析 | python-docx / pypdf |
-| 前端 | 原生 HTML + CSS + JS（单页应用，无需构建） |
-
----
-
-## 快速开始
-
-### 前提条件
-
-- Python 3.10+
-- Node.js 18+
-- npm
-
-### 安装与启动
+## Quick Start
 
 ```bash
+git clone https://github.com/CodeMan2834/contractcraft_hackathon.git
 cd contractcraft_hackathon
 
-# 1. Python 后端依赖
+# Install backend deps
 pip install -r backend/requirements.txt
-pip install python-docx pypdf  # PRD 文档解析
 
-# 2. Hardhat 合约工具链
-cd contracts
-npm install
-cd ..
+# Install Hardhat & OpenZeppelin
+cd contracts && npm install && cd ..
 
-# 3. (可选) 配置 LLM API Key
-#    方式 A: 环境变量
-set LLM_API_KEY=sk-your-key-here      # Windows
-export LLM_API_KEY=sk-your-key-here    # Linux/Mac
-set LLM_BASE_URL=https://api.deepseek.com/v1   # 可选：自定义 API 地址
-set LLM_MODEL=deepseek-chat                     # 可选：指定模型名
-
-#    方式 B: 运行时配置（启动后在 UI 右上角 ⚙️ 配置）
-#    支持 DeepSeek / OpenAI / SiliconFlow / 自定义
-
-# 4. 启动后端
-cd backend
-python -m uvicorn main:app --host 0.0.0.0 --port 8080
-
-# 5. 浏览器打开 http://localhost:8080
+# Start the server
+cd backend && python -m uvicorn main:app --host 0.0.0.0 --port 8080
 ```
 
-> 前端是纯静态 HTML，由 FastAPI 自动托管，无需额外启动前端服务。
-> 无 API Key 时自动降级 Mock 模式，所有功能完整可用。
+Open **http://localhost:8080** in your browser. No API key, no blockchain node, no hassle.
 
-### API Key 配置说明
+### Try these examples
 
-| 方式 | 说明 | 适用场景 |
-|------|------|---------|
-| 环境变量 | 启动前设置 `LLM_API_KEY` | 生产环境 / 持久配置 |
-| 运行时配置 | 打开 UI 右上角 ⚙️ 面板填写 | 快速体验 / 临时切换 |
-| 无需配置 | 不设置 API Key → 自动 Mock 模式 | 演示 / 无网络环境 |
+| Input | Contract Type | Mode |
+|-------|--------------|------|
+| "ERC20 token, total supply 1 million, supports mint and burn" | ERC20 | Template <1s |
+| "Multi-sig wallet, 10 owners, 5 signatures required" | MultiSig | Template <1s |
+| "NFT collection with whitelist minting" | ERC721 | Template <1s |
+| "Linear vesting, 180-day lockup, 30-day cliff" | Vesting | Template <1s |
+| "Staking USDT to earn MYT tokens" | Staking | Template <1s |
+| "Crowdfunding platform with project creation and refunds" | Custom | AI 5-15s |
 
-支持的大模型提供商：
+---
 
-| 提供商 | 默认模型 | 默认 API 地址 |
-|--------|---------|--------------|
+## Features
+
+### 🎯 Natural Language → Contract
+
+Type what you want in plain English/Chinese. The intent parser understands 7 contract types and extracts parameters automatically.
+
+### 📋 PRD Document Upload
+
+Upload `.md / .txt / .docx / .pdf` files. The 3-tier parser passes through short docs, LLM-summarizes long docs, or keyword-extracts when offline.
+
+### 🛡️ Built-in Security Audit
+
+20+ static analysis rules covering reentrancy, access control, integer overflow, gas wastes, and more. Dual engine: **Slither** (industrial) + **built-in rules** (always available). Score card with risk breakdown.
+
+### 🔄 Auto-Fix Loop
+
+Score too low? One click to auto-fix. The fix agent addresses each risk, re-audits, and iterates until the score improves.
+
+### 🚀 Sandbox Deploy
+
+Zero-config deployment on local Hardhat network. Automatic constructor argument derivation, OZ v4/v5 compatibility handling.
+
+### 💬 Conversation Memory
+
+"Add a mint function" → detects as **iteration**, modifies existing code. "Create a new one" → detects as **fresh generation**. No context confusion.
+
+### 🔌 Multi-LLM Support
+
+DeepSeek (default), OpenAI, SiliconFlow, or any OpenAI-compatible provider. Switch at runtime. **Zero config = Mock mode**, fully functional.
+
+---
+
+## Architecture
+
+```
+User Input (NL / PRD Doc)
+        │
+   ┌─────▼──────────────────────────────┐
+   │  Perception Layer                   │
+   │  Intent Parser + PRD Parser         │
+   │  NL → structured IntentResult      │
+   └─────────────┬──────────────────────┘
+                 │
+   ┌─────────────▼──────────────────────┐
+   │  Decision Layer                     │
+   │  Dual Generator                     │
+   │                                     │
+   │  confidence ≥ 0.8 ──Yes──▶ Template │
+   │                     └No───▶ LLM Gen │
+   └─────────────┬──────────────────────┘
+                 │
+   ┌─────────────▼──────────────────────┐
+   │  Execution Layer — Audit           │
+   │  Security Audit (Slither + 20 rules)│
+   │  Score + Risk Breakdown            │
+   └─────────────┬──────────────────────┘
+                 │
+   ┌─────────────▼──────────────────────┐
+   │  Execution Layer — Deploy          │
+   │  Hardhat Sandbox Deployment        │
+   │  Address + Gas + Test Results      │
+   └────────────────────────────────────┘
+```
+
+### Key Design Patterns
+
+| Pattern | Where | Why |
+|---------|-------|-----|
+| **Pipeline** | 4-stage flow | Decoupled, testable, extensible |
+| **Strategy** | Template vs AI gen | Speed vs flexibility balance |
+| **Adapter** | 4 LLM providers | Unified interface, hot-swappable |
+| **Graceful Degradation** | Mock fallback | Zero-config, always works |
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Backend | Python FastAPI |
+| Contracts | Hardhat v2.19 + ethers v6 |
+| Contract Lib | OpenZeppelin v4.9.6 |
+| Generation | F-string templates / LLM (OpenAI-compatible) |
+| Audit | Custom 20+ rules + Slither |
+| Frontend | Vanilla HTML + CSS + JS (single page, no build) |
+| Docs Parsing | python-docx / pypdf |
+
+---
+
+## Project Structure
+
+```
+├── backend/                  # FastAPI server
+│   ├── main.py               # Entry point
+│   ├── core/                 # Core engine modules
+│   │   ├── intent_parser.py  # NL → structured intent
+│   │   ├── dual_generator.py # Template + AI generation
+│   │   ├── template_lib.py   # 6 contract templates
+│   │   ├── security_audit.py # 20+ audit rules
+│   │   ├── fix_agent.py      # Auto-fix engine
+│   │   ├── deploy_runner.py  # Sandbox deploy
+│   │   ├── prd_parser.py     # PRD document parser
+│   │   └── conversation_memory.py
+│   └── api/                  # API endpoints
+├── contracts/                # Hardhat project
+│   ├── src/                  # Generated contracts
+│   └── scripts/deploy.js
+├── frontend/                 # SPA frontend
+│   └── index.html
+└── docs/                     # Documentation
+```
+
+---
+
+## LLM Configuration
+
+| Provider | Default Model | API Address |
+|----------|--------------|-------------|
 | DeepSeek | `deepseek-chat` | `https://api.deepseek.com/v1` |
 | OpenAI | `gpt-4o-mini` | `https://api.openai.com/v1` |
 | SiliconFlow | `Pro/deepseek-ai/DeepSeek-V3` | `https://api.siliconflow.cn/v1` |
-| 自定义 | 任意 OpenAI 兼容模型 | 用户指定 |
+| Custom | Any OpenAI-compatible | User-defined |
 
-### 环境检查
-
-```bash
-# 运行环境检查脚本
-python scripts/check_env.py
-
-# 检查结果示例:
-# ✅ Python 3.11.5
-# ✅ Node.js 18.17.0
-# ✅ Hardhat 已安装
-# ⚠️  Slither 未安装（将使用内置规则）
-# ✅ OpenZeppelin v4.9.6
-```
-
-### 快速体验
-
-```
-1. 打开 http://localhost:8080
-2. 选择一个示例模板（如 ERC20 代币）
-3. 点击"生成合约"
-4. 观察 4 步流程自动执行
-5. 查看结果：合约代码 + 安全评分 + 部署地址
-```
+Set via environment variables (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`) or the UI settings panel.
 
 ---
 
-## 项目结构
+## Roadmap
 
-```
-contractcraft_hackathon/
-├── backend/                     # FastAPI 后端
-│   ├── main.py                  # 入口，路由注册 + 静态文件托管
-│   ├── schemas.py               # Pydantic 数据模型
-│   ├── requirements.txt         # Python 依赖
-│   ├── core/
-│   │   ├── llm_client.py        # LLM 客户端 + Mock 降级
-│   │   ├── intent_parser.py     # NL 意图解析
-│   │   ├── dual_generator.py    # 双轨生成决策 + 后处理校验
-│   │   ├── template_lib.py      # 6 种合约模板 (f-string)
-│   │   ├── security_audit.py    # 安全审计 20+ 规则
-│   │   ├── deploy_runner.py     # 沙箱部署 + OZ 兼容修正
-│   │   ├── fix_agent.py         # 审计驱动自动修复引擎
-│   │   ├── prd_parser.py        # PRD 三级提炼 Pipeline
-│   │   └── conversation_memory.py # 对话记忆 + 输入校验
-│   └── api/
-│       ├── routes.py            # 核心 API 端点
-│       ├── llm_config.py        # LLM 配置管理
-│       └── prd_upload.py        # PRD 上传解析
-├── contracts/                    # Hardhat 项目
-│   ├── hardhat.config.js
-│   ├── package.json
-│   ├── scripts/deploy.js        # 通用部署脚本
-│   └── src/                     # Agent 生成的合约文件
-├── frontend/
-│   └── index.html               # H5 单页应用（零构建）
-├── scripts/
-│   ├── check_env.py             # 环境检查
-│   ├── demo_workflow.py         # 工作流演示脚本
-│   ├── package_submission.bat   # 提交物打包 (Windows CMD)
-│   └── package_submission.ps1   # 提交物打包 (PowerShell)
-└── docs/
-    ├── design-rfc.md            # 设计文档 / RFC
-    └── ppt-outline.md           # 演示 PPT 大纲
-```
+- **Short term**: Multi-chain deployment, automated test generation, VSCode extension
+- **Mid term**: Visual contract composer, formal verification (Halmos/Certora), batch deployment
+- **Long term**: Full-stack dApp generation, real-time collaboration, cross-chain interoperability
 
 ---
 
-## 演示视频方案
+## Contributing
 
-### 核心原则
-
-- **先讲痛点，再展示方案** — 观众先产生共鸣，再看到解决方案
-- **演示要"翻车一次"** — 展示传统审计问题，再展示 ContractCraft 解决它
-- **每个功能点控制在 30-60 秒** — 快节奏，保持注意力
-- **最后留下期待** — 展示路线图，给观众"这个产品会持续变强"的感觉
-
-### 视频脚本（建议 5-7 分钟）
-
-```
-┌──────────────────────────────────────────────────────────────────┐
-│  第一章：痛点引入 (0:00 - 0:45)                                  │
-│                                                                  │
-│  [画面] 屏幕录制：Solidity 编译错误、Hardhat 配置、Remix 界面     │
-│  [旁白] "传统智能合约开发流程：学 Solidity → 配 Hardhat →          │
-│          找审计 → 等部署 → 每一个环节都耗时耗力"                    │
-│  [字幕] ❌ 语言门槛  ❌ 审计昂贵  ❌ 环境复杂                       │
-│                                                                  │
-│  第二章：3 秒展示核心流程 (0:45 - 1:15)                           │
-│                                                                  │
-│  [画面] 打开 ContractCraft → 输入 "ERC20 代币" → 点生成            │
-│  [画面] 4 步流水线动画：感知→决策→审计→部署 依次点亮              │
-│  [旁白] "但是在 ContractCraft，只需要输入一句话"                   │
-│  [字幕] 感知→决策→审计→部署  全流程自动完成                       │
-│                                                                  │
-│  第三章：模板生成 — 速度演示 (1:15 - 2:15)                        │
-│                                                                  │
-│  [画面] 展示多签钱包场景                                          │
-│  [操作] 输入 "多签钱包，10 个管理员，至少 5 人签名" → 生成         │
-│  [画中画] 显示 intent 解析结果 {owners: 10, required: 5}         │
-│  [结果] 展示合约代码 + 部署地址 + Gas                             │
-│  [旁白] "模板模式识别出是多签钱包，自动提取了 10 个管理员和         │
-│          5 人签名参数，1 秒内编译部署完成"                         │
-│                                                                  │
-│  第四章：AI 自由生成 — 灵活性演示 (2:15 - 3:15)                   │
-│                                                                  │
-│  [操作] "创建一个众筹平台合约，支持项目创建和捐赠退款"               │
-│  [旁白] "非标准场景自动切换到 AI 生成模式，LLM 带着安全约束生成"    │
-│  [结果] 显示代码 + 安全评分 97/100                                │
-│  [对比] 展示安全评分高亮："不需要第三方审计，秒级出报告"             │
-│                                                                  │
-│  第五章：安全审计 — 让"翻车"不再可怕 (3:15 - 4:00)                │
-│                                                                  │
-│  [操作] 生成一个缺少权限检查的合约（或展示历史中的低分案例）        │
-│  [画面] 安全评分卡闪烁，显示具体风险项                             │
-│  [旁白] "20+ 静态分析规则覆盖主流漏洞，不需要等审计公司一周"        │
-│  [字幕] ⏱ 秒级反馈 vs 数天等待                                    │
-│                                                                  │
-│  第六章：PRD 文档输入 (4:00 - 4:45)                              │
-│                                                                  │
-│  [操作] 拖拽一个 PRD PDF 到上传区                                  │
-│  [画面] 状态提示：Tier 2 LLM 提炼 → 自动填充描述                   │
-│  [旁白] "PRD 需求文档直接上传，AI 自动提取合约需求"                 │
-│  [字幕] 三级智能提炼 Pipeline                                     │
-│                                                                  │
-│  第七章：对话记忆 — 迭代修改 (4:45 - 5:30)                        │
-│                                                                  │
-│  [操作] 生成后输入 "加上增发功能"                                  │
-│  [画面] 历史记录出现，修改标记 🔄 迭代修改                         │
-│  [操作] 再输入 "帮我重新生成一个" → 新建对话                       │
-│  [旁白] "智能判断是修改还是新建，不会混淆上下文"                    │
-│                                                                  │
-│  第八章：架构回顾 + 技术亮点 (5:30 - 6:15)                        │
-│                                                                  │
-│  [画面] 展示架构图，逐层高亮                                       │
-│  [旁白] "四层架构各有设计模式 — Pipeline 解耦、双轨策略平衡         │
-│          速度与灵活、Adapter 支持多 LLM 无缝切换"                   │
-│  [字幕] 双轨引擎 · 三级 Pipeline · 零配置降级                      │
-│                                                                  │
-│  第九章：迭代潜力 — 我们才刚刚开始 (6:15 - 6:45)                  │
-│                                                                  │
-│  [画面] 路线图动画                                                │
-│  [旁白] "这只是第一步。未来路线图包括多链部署、形式化验证、          │
-│          可视化合约编排器、VSCode 插件..."                        │
-│  [字幕] 期待更多...                                               │
-└──────────────────────────────────────────────────────────────────┘
-```
-
-### 录制建议
-
-| 建议 | 说明 |
-|------|------|
-| **工具** | OBS Studio + 麦克风降噪 |
-| **分辨率** | 1920x1080，浏览器窗口最大化 |
-| **字体** | 代码区域用 JetBrains Mono，建议 14px+ |
-| **操作** | 鼠标点击效果 (OBS 鼠标高亮插件) |
-| **节奏** | 每步操作前停顿 0.5 秒，让观众看清动作 |
-| **背景** | 浏览器打开两个页面：实际演示 + 架构图作为画中画 |
+PRs welcome! Feel free to open issues for bugs, features, or questions.
 
 ---
 
-## 迭代路线图 — 未来展望
-
-ContractCraft 目前的定位是**智能合约开发的 AI 辅助工具**。但我们的愿景远不止于此：
-
-### 短期规划（1-3 个月）
-
-| 方向 | 具体计划 |
-|------|---------|
-| **多链部署** | 支持 BSC、Polygon、Arbitrum 等 EVM 兼容链，可选择部署目标网络 |
-| **测试生成** | 自动生成 Hardhat 测试脚本（Foundry 可选），覆盖核心函数路径 |
-| **合约升级** | 支持 UUPS / Transparent Proxy 模式，生成可升级合约代码 |
-| **编辑器集成** | VSCode 插件，在 IDE 内完成生成→审计→部署 |
-
-### 中期规划（3-6 个月）
-
-| 方向 | 具体计划 |
-|------|---------|
-| **可视化编排** | 拖拽式合约模块编排，组合标准组件（类似 Remix 插件但更强大） |
-| **形式化验证** | 集成 Halmos / Certora，增加数学证明级别的安全保证 |
-| **知识库积累** | 收集 Solidity 安全最佳实践，自动识别模式并给出修复建议 |
-| **批量部署** | 支持多合约工厂模式，一键部署整套 dApp 合约栈 |
-
-### 长期愿景（6-12 个月）
-
-| 方向 | 具体计划 |
-|------|---------|
-| **全栈 dApp 生成** | 从前端交互 → 合约逻辑 → 后端索引的完整 dApp 生成 |
-| **实时协作** | 多人协同编辑合约，内置 Git 版本管理 |
-| **监控面板** | 部署后的合约链上状态监控 + 异常告警 |
-| **跨链互操作** | 生成跨链桥合约 / LayerZero 集成代码 |
-
----
-
-> ContractCraft — 让智能合约开发从"专家手艺"变成"标准化流水线"。
+<p align="center">
+  <i>ContractCraft — Turning smart contract development from a craft into a pipeline.</i>
+  <br/>
+  <i>让智能合约开发从"专家手艺"变成"标准化流水线"</i>
+</p>
