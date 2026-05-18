@@ -28,5 +28,12 @@ Thumbs.db
 *.swp
 *.swo
 
+# Logs
+backend/backend.log
+*.log
+
+# Claude Code
+.claude/
+
 # Build / packaging
 submission/
