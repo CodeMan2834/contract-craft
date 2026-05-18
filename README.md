@@ -6,7 +6,7 @@
     <em>自然语言 → 智能合约 · 安全审计 · 一键部署</em>
   </p>
   <p align="center">
-    <a href="https://github.com/CodeMan2834/contractcraft_hackathon/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
+    <a href="https://github.com/CodeMan2834/contract-craft/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License"></a>
     <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python">
     <img src="https://img.shields.io/badge/solidity-%5E0.8.20-orange" alt="Solidity">
     <img src="https://img.shields.io/badge/PRs-welcome-brightgreen" alt="PRs Welcome">
@@ -36,8 +36,8 @@ Describe your smart contract in natural language → ContractCraft handles the r
 ## Quick Start
 
 ```bash
-git clone https://github.com/CodeMan2834/contractcraft_hackathon.git
-cd contractcraft_hackathon
+git clone https://github.com/CodeMan2834/contract-craft.git
+cd contract-craft
 
 # Install backend deps
 pip install -r backend/requirements.txt
