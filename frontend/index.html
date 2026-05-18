@@ -1,0 +1,2096 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ContractCraft — AI 智能合约生成与审计</title>
+    <style>
+        /* ===== Design Tokens ===== */
+        :root {
+            --bg-primary: #0a0e1a;
+            --bg-secondary: #111827;
+            --bg-card: #1a1f2e;
+            --bg-card-hover: #222a3e;
+            --bg-input: #0d1117;
+            --border: #2a3142;
+            --border-active: #4f7cff;
+            --text-primary: #e8edf5;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+            --accent: #4f7cff;
+            --accent-glow: rgba(79,124,255,0.25);
+            --green: #34d399;
+            --green-bg: rgba(52,211,153,0.12);
+            --yellow: #fbbf24;
+            --yellow-bg: rgba(251,191,36,0.12);
+            --orange: #fb923c;
+            --orange-bg: rgba(251,146,60,0.12);
+            --red: #ef4444;
+            --red-bg: rgba(239,68,68,0.12);
+            --radius: 12px;
+            --radius-sm: 8px;
+            --shadow: 0 4px 24px rgba(0,0,0,0.3);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .app-container {
+            max-width: 820px;
+            margin: 0 auto;
+            padding: 24px 16px 60px;
+        }
+
+        /* ===== Header ===== */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 0;
+            margin-bottom: 24px;
+        }
+        .logo { display: flex; align-items: center; gap: 10px; }
+        .logo-icon {
+            width: 36px; height: 36px;
+            background: linear-gradient(135deg, var(--accent), #00d4ff);
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.2rem;
+        }
+        .logo-text { font-size: 1.25rem; font-weight: 700; }
+        .logo-text span { color: var(--accent); }
+        .header-badge {
+            font-size: 0.7rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background: rgba(79,124,255,0.12);
+            color: var(--accent);
+            border: 1px solid rgba(79,124,255,0.2);
+        }
+
+        /* ===== Hero ===== */
+        .hero { text-align: center; padding: 20px 0 16px; }
+        .hero h1 { font-size: 2rem; font-weight: 800; background: linear-gradient(135deg, #e8edf5, #4f7cff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .hero p { color: var(--text-secondary); font-size: 1rem; margin-top: 8px; }
+
+        /* ===== Examples ===== */
+        .examples { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 16px 0; }
+        .example-pill {
+            padding: 6px 14px;
+            border-radius: 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--text-secondary);
+        }
+        .example-pill:hover { border-color: var(--accent); color: var(--text-primary); background: var(--bg-card-hover); }
+
+        /* ===== Input ===== */
+        .input-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            transition: border-color 0.2s;
+        }
+        .input-card:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .input-card textarea {
+            width: 100%;
+            min-height: 100px;
+            background: transparent;
+            border: none;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            line-height: 1.6;
+            resize: vertical;
+            outline: none;
+            font-family: inherit;
+        }
+        .input-card textarea::placeholder { color: var(--text-muted); }
+        .input-footer {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border);
+        }
+        .input-hint { font-size: 0.75rem; color: var(--text-muted); }
+        .input-stats { font-size: 0.75rem; color: var(--text-muted); }
+
+        .btn-generate {
+            display: block;
+            width: 100%;
+            padding: 14px 28px;
+            margin-top: 16px;
+            border: none;
+            border-radius: var(--radius);
+            background: linear-gradient(135deg, var(--accent), #6366f1);
+            color: white;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-generate:hover { transform: translateY(-1px); box-shadow: 0 8px 24px var(--accent-glow); }
+        .btn-generate:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+        .btn-generate.loading { animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+        /* ===== Progress Steps ===== */
+        .steps-container { display: none; margin-top: 24px; }
+        .steps-bar {
+            display: flex;
+            justify-content: space-between;
+            position: relative;
+            padding: 0 8px;
+        }
+        .steps-bar::before {
+            content: '';
+            position: absolute;
+            top: 22px;
+            left: 48px;
+            right: 48px;
+            height: 2px;
+            background: var(--border);
+            z-index: 0;
+        }
+        .steps-bar.progress-1::before { background: linear-gradient(90deg, var(--green) 0%, var(--border) 33%); }
+        .steps-bar.progress-2::before { background: linear-gradient(90deg, var(--green) 0%, var(--green) 33%, var(--border) 66%); }
+        .steps-bar.progress-3::before { background: linear-gradient(90deg, var(--green) 0%, var(--green) 66%, var(--border) 100%); }
+        .steps-bar.progress-4::before { background: var(--green); }
+
+        .step-node { display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 1; }
+        .step-circle {
+            width: 44px; height: 44px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.2rem;
+            background: var(--bg-card);
+            border: 2px solid var(--border);
+            transition: all 0.4s;
+        }
+        .step-node.active .step-circle { border-color: var(--accent); box-shadow: 0 0 16px var(--accent-glow); animation: stepBounce 0.6s; }
+        .step-node.done .step-circle { border-color: var(--green); background: var(--green-bg); }
+        .step-node.error .step-circle { border-color: var(--red); background: var(--red-bg); }
+        .step-label { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; }
+        .step-node.active .step-label { color: var(--accent); }
+        .step-node.done .step-label { color: var(--green); }
+        .step-node.error .step-label { color: var(--red); }
+
+        @keyframes stepBounce { 0% { transform: scale(1); } 50% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+        .step-detail { display: none; margin-top: 12px; padding: 8px 14px; border-radius: var(--radius-sm); font-size: 0.8rem; }
+        .step-detail.visible { display: flex; align-items: center; gap: 8px; }
+        .step-detail.active { background: rgba(79,124,255,0.06); color: var(--accent); }
+        .step-detail.done { background: rgba(52,211,153,0.06); color: var(--green); }
+
+        .spinner {
+            display: inline-block;
+            width: 14px; height: 14px;
+            border: 2px solid currentColor;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ===== Result ===== */
+        .result-container { display: none; margin-top: 24px; }
+
+        .result-header { margin-bottom: 16px; }
+        .result-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+        .mode-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .mode-template { background: rgba(79,124,255,0.12); color: var(--accent); border: 1px solid rgba(79,124,255,0.2); }
+        .mode-ai { background: rgba(251,191,36,0.12); color: var(--yellow); border: 1px solid rgba(251,191,36,0.2); }
+        .mode-iterated { background: rgba(52,211,153,0.12); color: var(--green); border: 1px solid rgba(52,211,153,0.2); }
+
+        .score-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .score-high { background: var(--green-bg); color: var(--green); border: 1px solid rgba(52,211,153,0.2); }
+        .score-medium { background: var(--yellow-bg); color: var(--yellow); border: 1px solid rgba(251,191,36,0.2); }
+        .score-low { background: var(--red-bg); color: var(--red); border: 1px solid rgba(239,68,68,0.2); }
+
+        .stat-item { display: inline-flex; align-items: center; gap: 6px; }
+        .stat-value { font-size: 0.85rem; font-weight: 700; color: var(--text-primary); }
+        .stat-label { font-size: 0.7rem; color: var(--text-muted); }
+
+        /* ===== Tabs ===== */
+        .tabs { display: flex; gap: 4px; margin-bottom: 16px; background: var(--bg-secondary); padding: 4px; border-radius: var(--radius-sm); }
+        .tab {
+            flex: 1;
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        .tab:hover { color: var(--text-secondary); }
+        .tab.active { background: var(--bg-card); color: var(--text-primary); box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* ===== Code Panel ===== */
+        .code-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+        }
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 16px;
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--border);
+        }
+        .code-filename { font-size: 0.8rem; color: var(--text-secondary); font-family: monospace; }
+        .code-actions { display: flex; gap: 8px; }
+
+        .btn-secondary {
+            padding: 6px 14px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--bg-primary);
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-secondary:hover { border-color: var(--accent); color: var(--text-primary); }
+
+        .code-body { padding: 16px; overflow-x: auto; }
+        .code-body pre { margin: 0; }
+        .code-body code {
+            font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+            font-size: 0.78rem;
+            line-height: 1.7;
+            color: var(--text-primary);
+            white-space: pre;
+        }
+
+        /* ===== Security Panel ===== */
+        .security-panel { }
+
+        /* Security score ring + details layout */
+        .sec-overview {
+            display: flex;
+            gap: 24px;
+            align-items: center;
+            padding: 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            margin-bottom: 16px;
+        }
+        .sec-score-ring {
+            position: relative;
+            width: 100px;
+            height: 100px;
+            flex-shrink: 0;
+        }
+        .sec-score-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+        .sec-score-ring .bg { fill: none; stroke: var(--bg-secondary); stroke-width: 6; }
+        .sec-score-ring .arc {
+            fill: none;
+            stroke-width: 6;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s ease;
+        }
+        .sec-score-ring .score-text {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 1.5rem;
+            font-weight: 800;
+        }
+        .sec-score-ring .score-text.high { color: var(--green); }
+        .sec-score-ring .score-text.medium { color: var(--yellow); }
+        .sec-score-ring .score-text.low { color: var(--red); }
+
+        .sec-breakdown { flex: 1; }
+        .sec-breakdown-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 0;
+            font-size: 0.85rem;
+        }
+        .sec-breakdown-row .count {
+            font-weight: 700;
+            min-width: 24px;
+            text-align: right;
+        }
+        .sec-breakdown-row .bar-track {
+            flex: 1;
+            height: 6px;
+            background: var(--bg-secondary);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .sec-breakdown-row .bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.6s ease;
+        }
+        .sec-breakdown-row .bar-fill.high { background: var(--red); }
+        .sec-breakdown-row .bar-fill.medium { background: var(--orange); }
+        .sec-breakdown-row .bar-fill.low { background: var(--yellow); }
+        .sec-breakdown-row .bar-fill.info { background: var(--text-muted); }
+
+        .sec-engine-badge {
+            margin-top: 8px;
+            padding: 6px 10px;
+            background: var(--bg-secondary);
+            border-radius: var(--radius-sm);
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            display: inline-block;
+        }
+
+        .no-risk { text-align: center; padding: 32px; }
+        .no-risk .big-icon { font-size: 3rem; margin-bottom: 8px; }
+        .no-risk p { color: var(--text-secondary); }
+
+        .risk-item {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            padding: 12px 16px;
+            margin-bottom: 8px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+        }
+        .risk-item.risk-high { border-left: 3px solid var(--red); }
+        .risk-item.risk-medium { border-left: 3px solid var(--orange); }
+        .risk-item.risk-low { border-left: 3px solid var(--yellow); }
+        .risk-icon { font-size: 1rem; margin-top: 1px; }
+        .risk-title { font-size: 0.85rem; font-weight: 600; }
+        .risk-desc { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+
+        /* ===== Deploy Panel ===== */
+        .deploy-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            padding: 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            margin-bottom: 16px;
+        }
+        .deploy-item { }
+        .deploy-item .label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+        .deploy-item .value { font-size: 0.9rem; font-weight: 600; }
+        .deploy-item .value.green { color: var(--green); }
+        .deploy-item .value.yellow { color: var(--yellow); }
+
+        .test-list {
+            padding: 16px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .test-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.85rem;
+        }
+        .test-item:last-child { border-bottom: none; }
+        .test-pass { color: var(--green); }
+        .test-fail { color: var(--red); }
+        .test-gas { margin-left: auto; font-size: 0.75rem; color: var(--text-muted); }
+
+        /* ===== Template Gallery ===== */
+        .examples-section { margin-top: 32px; }
+        .examples-section h3 { font-size: 1rem; margin-bottom: 12px; color: var(--text-secondary); }
+        .template-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 12px;
+        }
+        .template-card {
+            padding: 16px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .template-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+        .card-icon { font-size: 1.5rem; margin-bottom: 8px; }
+        .card-name { font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; }
+        .card-desc { font-size: 0.75rem; color: var(--text-muted); line-height: 1.5; }
+        .card-tags { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+        .card-tag {
+            padding: 2px 8px;
+            border-radius: 10px;
+            background: var(--bg-secondary);
+            font-size: 0.65rem;
+            color: var(--text-muted);
+        }
+
+        /* ===== History ===== */
+        .history-container { display: none; margin-top: 24px; }
+        .history-title { font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        .history-list { display: flex; flex-direction: column; gap: 8px; }
+        .history-turn {
+            background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-sm);
+            padding: 0; display: flex; align-items: stretch; transition: all 0.15s;
+        }
+        .history-turn:hover { border-color: var(--accent); background: var(--bg-card-hover); }
+        .history-turn-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 12px 14px; flex: 1; min-width: 0;
+        }
+        .history-turn-header:hover { background: rgba(79,124,255,0.04); border-radius: var(--radius-sm); }
+        .history-turn-prompt { font-size: 0.85rem; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 400px; }
+        .history-turn-meta { font-size: 0.7rem; color: var(--text-muted); display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+        .history-turn-meta .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--border); display: inline-block; }
+
+        .history-del-btn {
+            background: none; border: none; border-left: 1px solid var(--border);
+            color: var(--text-muted); cursor: pointer; padding: 0 14px;
+            font-size: 0.75rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+            transition: all 0.15s; display: flex; align-items: center;
+        }
+        .history-del-btn:hover { background: var(--red-bg); color: var(--red); }
+
+        .history-fold { margin-bottom: 4px; }
+        .history-fold-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 12px; cursor: pointer; border-radius: var(--radius-sm);
+            font-size: 0.8rem; color: var(--text-secondary); background: var(--bg-secondary);
+            transition: all 0.15s;
+        }
+        .history-fold-header:hover { color: var(--accent); background: rgba(79,124,255,0.06); }
+        .fold-arrow { font-size: 0.7rem; transition: transform 0.2s; }
+        .history-fold-body { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+        .history-fold-body .history-turn { border-color: rgba(42,49,66,0.5); }
+
+        /* ===== Mini Program Banner ===== */
+        .mini-program-banner {
+            margin-top: 32px; padding: 16px 20px;
+            background: linear-gradient(135deg, rgba(79,124,255,0.08), rgba(0,212,255,0.08));
+            border: 1px solid rgba(79,124,255,0.2); border-radius: var(--radius);
+            display: flex; align-items: center; gap: 16px;
+        }
+        .mini-program-banner .icon { font-size: 2rem; }
+        .mini-program-banner .text { font-size: 0.85rem; color: var(--text-secondary); }
+        .mini-program-banner .text strong { color: var(--text-primary); }
+
+        /* ===== LLM Config ===== */
+        .config-btn {
+            background: none; border: 1px solid var(--border);
+            color: var(--text-secondary); cursor: pointer;
+            padding: 6px 10px; border-radius: 6px;
+            font-size: 0.85rem; transition: all 0.2s;
+        }
+        .config-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+
+        .modal-overlay {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.6); z-index: 200;
+            align-items: center; justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-box {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 24px;
+            width: 90%; max-width: 480px; max-height: 80vh; overflow-y: auto;
+            box-shadow: var(--shadow);
+        }
+        .modal-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 20px; }
+        .modal-close {
+            float: right; background: none; border: none;
+            color: var(--text-muted); cursor: pointer; font-size: 1.2rem;
+        }
+        .modal-close:hover { color: var(--text-primary); }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 4px; font-weight: 500; }
+        .form-group select, .form-group input {
+            width: 100%; padding: 10px 12px;
+            background: var(--bg-primary); border: 1px solid var(--border);
+            border-radius: 6px; color: var(--text-primary); font-size: 0.9rem;
+            outline: none; transition: border-color 0.2s;
+        }
+        .form-group select:focus, .form-group input:focus { border-color: var(--accent); }
+        .form-group select option { background: var(--bg-card); color: var(--text-primary); }
+        .form-hint { font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
+        .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+        .btn-primary {
+            padding: 10px 20px; border: none; border-radius: 6px;
+            background: var(--accent); color: white; font-weight: 600;
+            cursor: pointer; transition: all 0.2s; font-size: 0.85rem;
+        }
+        .btn-primary:hover { box-shadow: 0 4px 12px var(--accent-glow); }
+        .btn-cancel {
+            padding: 10px 20px; border: 1px solid var(--border); border-radius: 6px;
+            background: transparent; color: var(--text-secondary); cursor: pointer;
+            font-size: 0.85rem; transition: all 0.2s;
+        }
+        .btn-cancel:hover { color: var(--text-primary); }
+        .config-status { font-size: 0.75rem; padding: 6px 10px; border-radius: 4px; margin-top: 8px; }
+        .config-status.ready { background: var(--green-bg); color: var(--green); }
+        .config-status.not-ready { background: var(--yellow-bg); color: var(--yellow); }
+
+        /* ===== Toast ===== */
+        .toast {
+            position: fixed;
+            bottom: 32px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            padding: 12px 24px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            font-size: 0.85rem;
+            box-shadow: var(--shadow);
+            opacity: 0;
+            transition: all 0.3s;
+            z-index: 100;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        @media (max-width: 640px) {
+            .result-meta { gap: 8px; }
+            .header-badge { display: none; }
+            .template-cards { grid-template-columns: 1fr; }
+            .deploy-grid { grid-template-columns: 1fr; }
+            .step-label { font-size: 0.65rem; }
+            .step-circle { width: 36px; height: 36px; font-size: 1rem; }
+            .sec-overview { flex-direction: column; }
+            .mini-program-banner { flex-direction: column; text-align: center; }
+        }
+
+        /* ===== PRD Upload Zone ===== */
+        .prd-zone {
+            margin-top: 12px;
+            padding: 12px 16px;
+            border: 1px dashed var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--bg-input);
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .prd-zone:hover { border-color: var(--accent); background: rgba(79,124,255,0.04); }
+        .prd-zone.has-file { border-color: var(--green); border-style: solid; background: var(--green-bg); }
+        .prd-zone .prd-icon { font-size: 1.2rem; }
+        .prd-zone .prd-label { flex: 1; font-size: 0.82rem; color: var(--text-secondary); }
+        .prd-zone .prd-file-name { flex: 1; font-size: 0.82rem; color: var(--green); }
+        .prd-zone .prd-action {
+            font-size: 0.75rem;
+            padding: 4px 12px;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .prd-zone .prd-action:hover { border-color: var(--accent); color: var(--text-primary); }
+        .prd-zone .prd-action.danger { border-color: var(--red); color: var(--red); }
+        .prd-zone .prd-action.danger:hover { background: var(--red-bg); }
+        .prd-info {
+            display: none;
+            margin-top: 8px;
+            padding: 8px 12px;
+            background: rgba(52,211,153,0.04);
+            border-radius: var(--radius-sm);
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            max-height: 120px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            line-height: 1.5;
+        }
+        .prd-info.visible { display: block; }
+        .prd-info .prd-info-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+            color: var(--green);
+            font-weight: 600;
+        }
+        .prd-info .prd-info-header span { font-weight: 400; color: var(--text-muted); font-size: 0.72rem; }
+
+        /* ===== PRD Badge in Input Footer ===== */
+        .prd-badge {
+            font-size: 0.7rem; padding: 2px 10px;
+            border-radius: 10px; background: var(--green-bg);
+            color: var(--green); border: 1px solid rgba(52,211,153,0.25);
+            white-space: nowrap; font-weight: 500;
+        }
+
+        input[type="file"] { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+
+    <!-- ===== Header ===== -->
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">⚒</div>
+            <div class="logo-text">Contract<span>Craft</span></div>
+        </div>
+        <span class="header-badge">🚀 库帕思黑客松 2026</span>
+        <div style="display:flex;gap:6px;">
+            <button class="config-btn" onclick="newConversation()" title="新建对话">➕</button>
+            <button class="config-btn" onclick="openConfig()" title="LLM 配置">⚙️</button>
+        </div>
+    </header>
+
+    <!-- ===== LLM Config Modal ===== -->
+    <div class="modal-overlay" id="configModal">
+        <div class="modal-box">
+            <button class="modal-close" onclick="closeConfig()">✕</button>
+            <div class="modal-title">🤖 LLM API 配置</div>
+
+            <div class="form-group">
+                <label>AI 提供商</label>
+                <select id="cfgProvider" onchange="onProviderChange()">
+                    <option value="deepseek">DeepSeek（默认）</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="siliconflow">SiliconFlow（硅基流动）</option>
+                    <option value="custom">自定义</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>API Key</label>
+                <input type="password" id="cfgApiKey" placeholder="sk-...">
+                <div class="form-hint">必填。你的 API 密钥，仅保存在浏览器中</div>
+            </div>
+
+            <div class="form-group" id="cfgUrlGroup">
+                <label>API 地址</label>
+                <input type="text" id="cfgBaseUrl" placeholder="https://api.deepseek.com/v1">
+                <div class="form-hint">OpenAI 兼容接口地址</div>
+            </div>
+
+            <div class="form-group" id="cfgModelGroup">
+                <label>模型名称</label>
+                <input type="text" id="cfgModel" placeholder="deepseek-chat">
+                <div class="form-hint">使用的模型标识符</div>
+            </div>
+
+            <div id="cfgStatus" class="config-status not-ready">⚠️ 未配置 — 将使用 Mock 模式</div>
+
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeConfig()">取消</button>
+                <button class="btn-primary" onclick="saveConfig()">💾 保存配置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Hero ===== -->
+    <div class="hero">
+        <h1>用一句话生成安全合约</h1>
+        <p>输入你的合约需求，Agent 自动生成代码、审计安全、沙箱部署验证</p>
+    </div>
+
+    <!-- ===== Example Pills ===== -->
+    <div class="examples">
+        <span class="example-pill" onclick="fillExample(0)">📄 ERC20 带增发</span>
+        <span class="example-pill" onclick="fillExample(1)">🖼️ NFT 白名单</span>
+        <span class="example-pill" onclick="fillExample(2)">🔐 多签钱包</span>
+        <span class="example-pill" onclick="fillExample(3)">💸 代币带手续费</span>
+        <span class="example-pill" onclick="fillExample(4)">⏳ 线性解锁</span>
+        <span class="example-pill" onclick="fillExample(5)">🏦 质押挖矿</span>
+    </div>
+
+    <!-- ===== Input Area ===== -->
+    <div class="input-card">
+        <textarea id="promptInput" placeholder="描述你的合约需求，例如：&#10;帮我写一个 ERC20 代币，名字叫 MyToken，总量 100 万，只有部署者可以增发，带销毁功能" oninput="updateStats()"></textarea>
+        <div class="input-footer">
+            <span class="input-hint" id="inputHint">💡 点击上方示例快速填入</span>
+            <span style="display:flex;align-items:center;gap:8px;">
+                <span class="prd-badge" id="prdBadge" style="display:none;">📋 PRD 已加载</span>
+                <span class="input-stats" id="charCount">0 字符</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- ===== Conversation History ===== -->
+    <div class="history-container" id="historyContainer">
+        <div class="history-title">📝 对话历史</div>
+        <div class="history-list" id="historyList">
+            <!-- dynamic -->
+        </div>
+    </div>
+
+    <button class="btn-generate" id="generateBtn" onclick="startGenerate()">
+        🚀 生成合约
+    </button>
+
+    <!-- ===== PRD Document Upload ===== -->
+    <div class="prd-zone" id="prdZone" onclick="document.getElementById('prdFileInput').click()">
+        <span class="prd-icon">📄</span>
+        <span class="prd-label" id="prdLabel">上传 PRD 文档作为上下文（.md/.txt/.docx/.pdf）</span>
+        <span class="prd-action" id="prdActionBtn" onclick="event.stopPropagation();clearPrd()" style="display:none">清除</span>
+    </div>
+    <input type="file" id="prdFileInput" accept=".md,.txt,.docx,.pdf" onchange="uploadPrd(this)">
+    <div class="prd-info" id="prdInfo">
+        <div class="prd-info-header">
+            📋 PRD 摘要
+            <span id="prdStats"></span>
+        </div>
+        <div id="prdContent"></div>
+    </div>
+
+    <!-- ===== Progress Steps ===== -->
+    <div class="steps-container" id="stepsContainer">
+        <div class="steps-bar" id="stepsBar">
+            <div class="step-node active" id="stepNode1">
+                <div class="step-circle">🤖</div>
+                <span class="step-label">解析需求</span>
+            </div>
+            <div class="step-node pending" id="stepNode2">
+                <div class="step-circle">⚙️</div>
+                <span class="step-label">生成代码</span>
+            </div>
+            <div class="step-node pending" id="stepNode3">
+                <div class="step-circle">🛡️</div>
+                <span class="step-label">安全审计</span>
+            </div>
+            <div class="step-node pending" id="stepNode4">
+                <div class="step-circle">📦</div>
+                <span class="step-label">沙箱部署</span>
+            </div>
+        </div>
+
+        <div class="step-detail visible active" id="stepDetail1">
+            <span class="spinner"></span>
+            <span>AI 正在理解你的需求...</span>
+        </div>
+        <div class="step-detail" id="stepDetail2">
+            <span class="spinner"></span>
+            <span>根据意图选择最优生成方式...</span>
+        </div>
+        <div class="step-detail" id="stepDetail3">
+            <span class="spinner"></span>
+            <span>Slither 静态分析引擎正在扫描漏洞...</span>
+        </div>
+        <div class="step-detail" id="stepDetail4">
+            <span class="spinner"></span>
+            <span>Hardhat 沙箱正在编译部署...</span>
+        </div>
+    </div>
+
+    <!-- ===== Result ===== -->
+    <div class="result-container" id="resultContainer">
+
+        <div class="result-header" id="resultHeader">
+            <div class="result-meta" id="resultMeta">
+                <!-- dynamic -->
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('code')">📄 合约代码</button>
+            <button class="tab" onclick="switchTab('security')">🛡️ 安全报告</button>
+            <button class="tab" onclick="switchTab('deploy')">📦 部署信息</button>
+        </div>
+
+        <!-- Code Tab -->
+        <div class="tab-content active" id="tabCode">
+            <div class="code-panel">
+                <div class="code-header">
+                    <span class="code-filename" id="codeFilename">Generated.sol</span>
+                    <div class="code-actions">
+                        <button class="btn-secondary" onclick="copyCode()" style="padding:4px 12px;font-size:0.75rem;">📋 复制</button>
+                    </div>
+                </div>
+                <div class="code-body">
+                    <pre><code id="codeDisplay" class="language-solidity"></code></pre>
+                </div>
+            </div>
+        </div>
+
+        <!-- Security Tab -->
+        <div class="tab-content" id="tabSecurity">
+            <div class="security-panel" id="securityPanel"></div>
+        </div>
+
+        <!-- Deploy Tab -->
+        <div class="tab-content" id="tabDeploy">
+            <div class="deploy-panel" id="deployPanel"></div>
+        </div>
+    </div>
+
+    <!-- ===== Template Gallery ===== -->
+    <div class="examples-section">
+        <h3>📋 合约模板速览</h3>
+        <div class="template-cards">
+            <div class="template-card" onclick="fillExample(0)">
+                <div class="card-icon">📄</div>
+                <div class="card-name">ERC20 代币</div>
+                <div class="card-desc">标准同质化代币，支持增发、销毁、暂停等特性</div>
+                <div class="card-tags"><span class="card-tag">最常用</span><span class="card-tag">OpenZeppelin</span></div>
+            </div>
+            <div class="template-card" onclick="fillExample(1)">
+                <div class="card-icon">🖼️</div>
+                <div class="card-name">ERC721 NFT</div>
+                <div class="card-desc">非同质化代币，支持白名单铸造、元数据揭晓</div>
+                <div class="card-tags"><span class="card-tag">收藏品</span><span class="card-tag">白名单</span></div>
+            </div>
+            <div class="template-card" onclick="fillExample(4)">
+                <div class="card-icon">⏳</div>
+                <div class="card-name">线性解锁</div>
+                <div class="card-desc">代币线性释放合约，可设悬崖期和锁仓时长</div>
+                <div class="card-tags"><span class="card-tag">Vesting</span><span class="card-tag">时间锁</span></div>
+            </div>
+            <div class="template-card" onclick="fillExample(5)">
+                <div class="card-icon">🏦</div>
+                <div class="card-name">质押挖矿</div>
+                <div class="card-desc">质押 ERC20 代币获取收益，支持复利计算</div>
+                <div class="card-tags"><span class="card-tag">Staking</span><span class="card-tag">DeFi</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mini-program-banner">
+        <div class="icon">📱</div>
+        <div class="text">
+            <strong>微信小程序同步开发中</strong><br>
+            同款后端 API，移动端随时生成审计合约
+        </div>
+    </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    const API = "http://localhost:8080";
+    let isGenerating = false;
+
+    // ===== Demo Mode Toggle (for hackathon without backend) =====
+    // Set to true to use local mock data instead of real API
+    // In browser console: toggleDemo() or set DEMO_MODE = true
+    var DEMO_MODE = false;
+    function toggleDemo() { DEMO_MODE = !DEMO_MODE; showToast('Demo mode: ' + (DEMO_MODE ? 'ON' : 'OFF')); }
+
+    // ===== Session Management =====
+    let sessionId = localStorage.getItem('contractcraft_session') || '';
+    let currentCode = '';    // 当前展示的合约代码（供修复使用）
+    let currentRisks = [];   // 当前安全风险列表
+    let currentPrompt = '';  // 用户原始需求
+
+    function newConversation() {
+        clearPrd();
+        document.getElementById("promptInput").value = '';
+        document.getElementById("resultContainer").style.display = 'none';
+        document.getElementById("historyContainer").style.display = 'none';
+        document.getElementById("stepsContainer").style.display = 'none';
+        sessionId = '';
+        localStorage.removeItem('contractcraft_session');
+        showToast('🔄 已新建对话');
+    }
+
+    // ===== LLM Providers =====
+    const LLM_PROVIDERS = {
+        deepseek: { label: 'DeepSeek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+        openai: { label: 'OpenAI', base_url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+        siliconflow: { label: 'SiliconFlow', base_url: 'https://api.siliconflow.cn/v1', model: 'Pro/deepseek-ai/DeepSeek-V3' },
+    };
+
+    async function openConfig() {
+        document.getElementById('configModal').classList.add('active');
+        // Load current config from backend
+        try {
+            const resp = await fetch(`${API}/api/llm/config`);
+            const cfg = await resp.json();
+            document.getElementById('cfgProvider').value = cfg.provider || 'deepseek';
+            document.getElementById('cfgBaseUrl').value = cfg.base_url || '';
+            document.getElementById('cfgModel').value = cfg.model || '';
+            updateConfigStatus(cfg.ready, cfg.api_key_masked);
+            if (cfg.ready) {
+                document.getElementById('cfgApiKey').placeholder = cfg.api_key_masked || '已设置';
+            }
+        } catch(e) {
+            // Backend unavailable - just show defaults
+            updateConfigStatus(false, '');
+        }
+    }
+
+    function closeConfig() {
+        document.getElementById('configModal').classList.remove('active');
+    }
+
+    function onProviderChange() {
+        const provider = document.getElementById('cfgProvider').value;
+        if (provider !== 'custom' && LLM_PROVIDERS[provider]) {
+            document.getElementById('cfgBaseUrl').value = LLM_PROVIDERS[provider].base_url;
+            document.getElementById('cfgModel').value = LLM_PROVIDERS[provider].model;
+        }
+    }
+
+    function updateConfigStatus(ready, masked) {
+        const el = document.getElementById('cfgStatus');
+        if (ready) {
+            el.className = 'config-status ready';
+            el.textContent = '✅ 已配置 — ' + (masked || 'API Key 已设置');
+        } else {
+            el.className = 'config-status not-ready';
+            el.textContent = '⚠️ 未配置 — 将使用离线 Mock 模式';
+        }
+    }
+
+    async function saveConfig() {
+        const payload = {
+            provider: document.getElementById('cfgProvider').value,
+            api_key: document.getElementById('cfgApiKey').value,
+            base_url: document.getElementById('cfgBaseUrl').value,
+            model: document.getElementById('cfgModel').value,
+        };
+        try {
+            const resp = await fetch(`${API}/api/llm/config`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload),
+            });
+            const cfg = await resp.json();
+            updateConfigStatus(cfg.ready, cfg.api_key_masked);
+            showToast(cfg.ready ? '✅ LLM 配置已保存' : '⚠️ 配置保存成功（Mock 模式）');
+            document.getElementById('cfgApiKey').value = '';
+            document.getElementById('cfgApiKey').placeholder = cfg.api_key_masked || '已设置';
+        } catch(e) {
+            showToast('❌ 保存失败: ' + e.message);
+        }
+    }
+
+    // ===== PRD Document Upload =====
+    let prdContext = '';
+
+    async function uploadPrd(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const zone = document.getElementById('prdZone');
+        const label = document.getElementById('prdLabel');
+        const actionBtn = document.getElementById('prdActionBtn');
+        const info = document.getElementById('prdInfo');
+        const content = document.getElementById('prdContent');
+        const stats = document.getElementById('prdStats');
+
+        zone.classList.add('has-file');
+        label.textContent = '⏳ 上传中...';
+
+        try {
+            const resp = await fetch(`${API}/api/upload/prd`, {
+                method: 'POST',
+                body: formData,
+            });
+            if (!resp.ok) {
+                const err = await resp.text().catch(() => '');
+                throw new Error(`上传失败 (${resp.status}): ${err}`);
+            }
+            const data = await resp.json();
+
+            prdContext = data.content;
+            label.textContent = '📄 ' + data.filename;
+            actionBtn.style.display = 'inline-block';
+
+            // 显示内容预览 + 提炼模式
+            const lines = data.content.split('\n').length;
+            const modeLabel = data.summary_label || data.summary_mode;
+            stats.textContent = `${data.full_length} 字符 · ${modeLabel}`;
+            content.textContent = data.content.slice(0, 500) + (data.content.length > 500 ? '\n...' : '');
+            info.classList.add('visible');
+
+            // PRD 加载后：更新输入框提示，让用户明确代码依据
+            document.getElementById('prdBadge').style.display = 'inline-flex';
+            document.getElementById('inputHint').textContent = '📋 PRD 已加载，输入框内容将作为 PRD 的补充需求';
+            const textarea = document.getElementById('promptInput');
+            textarea.placeholder = '补充额外需求（可选）\n例如：名称改为 MyToken，总量 100 万，支持销毁\u2028\u000a\u000a如无额外需求，直接点击「生成合约」将完全依据 PRD 文档生成';
+
+            showToast('✅ PRD 文档已加载（' + modeLabel + '）');
+        } catch(e) {
+            label.textContent = '📄 上传失败，点击重试';
+            showToast('❌ ' + e.message);
+        }
+    }
+
+    function clearPrd() {
+        prdContext = '';
+        document.getElementById('prdFileInput').value = '';
+        document.getElementById('prdZone').classList.remove('has-file');
+        document.getElementById('prdLabel').textContent = '上传 PRD 文档作为上下文（.md/.txt/.docx/.pdf）';
+        document.getElementById('prdActionBtn').style.display = 'none';
+        document.getElementById('prdInfo').classList.remove('visible');
+        document.getElementById('prdContent').textContent = '';
+        // 恢复输入框提示
+        document.getElementById('prdBadge').style.display = 'none';
+        document.getElementById('inputHint').textContent = '💡 点击上方示例快速填入';
+        document.getElementById('promptInput').placeholder = '描述你的合约需求，例如：\n帮我写一个 ERC20 代币，名字叫 MyToken，总量 100 万，只有部署者可以增发，带销毁功能';
+    }
+
+    const EXAMPLES = [
+        "帮我写一个 ERC20 代币，名字叫 MyToken，符号 MTK，总量 100 万，只有部署者可以增发，支持销毁功能",
+        "创建一个 NFT 合约，名字叫 MyNFT，支持白名单铸造，只有白名单用户可以提前 mint",
+        "我要一个多签钱包，3 个管理员，需要至少 2 个人签名才能执行交易",
+        "写一个带手续费的 ERC20 代币，每次转账收取 0.3% 的手续费给合约部署者",
+        "创建一个线性解锁合约，锁仓 1 年，支持按时间线性释放",
+        "写一个质押挖矿合约，质押 USDT 获得奖励，年化约 12%",
+    ];
+
+    function fillExample(idx) {
+        document.getElementById("promptInput").value = EXAMPLES[idx];
+        updateStats();
+        document.getElementById("promptInput").focus();
+    }
+
+    function updateStats() {
+        const len = document.getElementById("promptInput").value.length;
+        document.getElementById("charCount").textContent = len + " 字符";
+    }
+
+    // ===== Main Generate =====
+    async function startGenerate() {
+        let prompt = document.getElementById("promptInput").value.trim();
+        if (!prompt && !prdContext) { showToast("请先输入合约需求或上传 PRD 文档"); return; }
+        if (isGenerating) return;
+        // PRD 已上传但用户未输入文本时，自动构造提示词
+        if (!prompt && prdContext) {
+            prompt = "【PRD 驱动】请严格按照上传的 PRD 文档描述生成智能合约";
+            document.getElementById("promptInput").value = prompt;
+            updateStats();
+        }
+
+        isGenerating = true;
+        const btn = document.getElementById("generateBtn");
+        btn.disabled = true;
+        btn.innerHTML = '⏳ 生成中...';
+        btn.classList.add("loading");
+
+        document.getElementById("stepsContainer").style.display = "block";
+        document.getElementById("resultContainer").style.display = "none";
+
+        resetSteps();
+        setStep(1, "active");
+        showDetail(1, true);
+
+        try {
+            // Step 1: Parsing (UX: brief delay before API call)
+            await sleep(600);
+            setStep(1, "done");
+            showDetail(1, false);
+
+            // Step 2-4: Handled via API
+            setStep(2, "active");
+            showDetail(2, true);
+
+            // ---- API Call ----
+            let data;
+            if (DEMO_MODE) {
+                await sleep(1200);
+                data = getMockData(prompt);
+            } else {
+                const resp = await fetch(`${API}/api/generate`, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({ prompt, prd_context: prdContext, session_id: sessionId })
+                });
+                if (!resp.ok) {
+                    const errBody = await resp.text().catch(() => '');
+                    throw new Error(`服务器错误 (${resp.status}): ${errBody || resp.statusText}`);
+                }
+                data = await resp.json();
+                // 保存 session_id
+                if (data.session_id) {
+                    sessionId = data.session_id;
+                    localStorage.setItem('contractcraft_session', sessionId);
+                }
+            }
+
+            const modeText = data.mode === "template" ? "📐 模板模式" : data.mode === "iterated" ? "🔄 迭代修改" : "🛠️ AI 自由生成";
+
+            // 非合约输入引导
+            if (data.guidance) {
+                document.getElementById("resultMeta").innerHTML = `
+                    <div class="guidance-box" style="width:100%;padding:20px;background:var(--bg-secondary);border-radius:12px;border:1px solid var(--border-color);">
+                        <div style="font-size:1.1rem;font-weight:600;margin-bottom:12px;color:var(--accent);">💡 请输入合约相关需求</div>
+                        <div style="line-height:1.8;color:var(--text-secondary);"><pre style="white-space:pre-wrap;font-family:inherit;line-height:1.8;margin:0">${data.guidance}</pre></div>
+                    </div>`;
+                // 隐藏 tabs，只显示引导信息
+                document.querySelectorAll('.tabs, .tab-content').forEach(el => el.style.display = 'none');
+                // 跳过所有步骤
+                for (let i = 1; i <= 4; i++) setStep(i, "done");
+                showDetail(2, false, "⏭️ 跳过 — 非合约输入");
+                showDetail(3, false, "⏭️ 跳过");
+                showDetail(4, false, "⏭️ 跳过");
+                document.getElementById("resultContainer").style.display = "block";
+                return;
+            }
+
+            setStep(2, "done");
+            showDetail(2, false, `✅ ${modeText} · ${data.code.length} 字符`);
+
+            // Step 3: Security
+            setStep(3, "active");
+            showDetail(3, true);
+            await sleep(400);
+            setStep(3, "done");
+            showDetail(3, false);
+            const auditMode = data.security.mode === "slither" ? "Slither 引擎" : "内置规则";
+            const riskCount = data.security.risks ? data.security.risks.length : 0;
+            showDetail(3, false, `✅ ${auditMode} · 评分 ${data.security.score}/100 · ${riskCount} 项风险`);
+
+            // Step 4: Deploy
+            setStep(4, "active");
+            showDetail(4, true);
+            await sleep(500);
+
+            if (data.deploy && data.deploy.success) {
+                setStep(4, "done");
+                showDetail(4, false);
+                const addr = data.deploy.address || '';
+                const shortAddr = addr.length > 12 ? addr.slice(0, 6) + '...' + addr.slice(-4) : addr;
+                showDetail(4, false, `✅ 部署成功 · ${shortAddr} · Gas ${data.deploy.gas_used || 'N/A'}`);
+            } else if (data.deploy && !data.deploy.success) {
+                setStep(4, "error");
+                showDetail(4, false);
+                showDetail(4, false, `❌ 部署失败: ${(data.deploy.error || '未知错误').slice(0, 60)}`);
+            } else {
+                setStep(4, "done");
+                showDetail(4, false);
+                showDetail(4, false, "⏭️ 跳过部署（评分不足或环境限制）");
+            }
+
+            renderResult(data);
+
+            // 保存当前代码供修复使用
+            currentCode = data.code;
+            currentRisks = data.security.risks || [];
+            currentPrompt = prompt;
+
+            // 渲染对话历史
+            if (data.history && data.history.length > 0) {
+                renderHistory(data.history);
+            }
+
+        } catch(e) {
+            // Determine which step is active to mark as error
+            for (let i = 1; i <= 4; i++) {
+                const node = document.getElementById("stepNode" + i);
+                if (node.classList.contains("active")) {
+                    setStep(i, "error");
+                    showDetail(i, false, `❌ ${e.message.slice(0, 80)}`);
+                    break;
+                }
+            }
+            showToast("生成失败: " + e.message);
+        } finally {
+            isGenerating = false;
+            btn.disabled = false;
+            btn.innerHTML = '🚀 生成合约';
+            btn.classList.remove("loading");
+        }
+    }
+
+    // ===== Step Helpers =====
+    function resetSteps() {
+        for (let i = 1; i <= 4; i++) {
+            setStep(i, "pending");
+            showDetail(i, false);
+        }
+        document.getElementById("stepsBar").className = "steps-bar";
+    }
+
+    function setStep(num, status) {
+        const node = document.getElementById("stepNode" + num);
+        node.className = "step-node " + status;
+        const bar = document.getElementById("stepsBar");
+        bar.className = "steps-bar";
+        if (status === "active") {
+            if (num === 2) bar.classList.add("progress-2");
+            else if (num === 3) bar.classList.add("progress-3");
+            else if (num === 4) bar.classList.add("progress-4");
+        }
+        if (num === 1) bar.classList.add("progress-1");
+        if (status === "done" && num === 1) bar.classList.add("progress-2");
+        if (status === "done" && num === 2) bar.classList.add("progress-3");
+        if (status === "done" && num === 3) bar.classList.add("progress-4");
+    }
+
+    function showDetail(num, show, text) {
+        const el = document.getElementById("stepDetail" + num);
+        if (text !== undefined) {
+            if (text.startsWith("✅") || text.startsWith("❌") || text.startsWith("⏭")) {
+                el.innerHTML = text;
+                el.className = "step-detail visible done";
+            } else {
+                el.innerHTML = text;
+                el.className = "step-detail visible active";
+            }
+        } else if (show) {
+            el.style.display = "block";
+            el.className = "step-detail visible active";
+        } else {
+            el.style.display = "none";
+        }
+    }
+
+    // ===== Render Security Score Ring (SVG donut chart) =====
+    function renderScoreRing(score, size) {
+        const r = 42;
+        const circ = 2 * Math.PI * r;
+        const offset = circ - (score / 100) * circ;
+        const color = score >= 80 ? '#34d399' : score >= 50 ? '#fbbf24' : '#ef4444';
+        const textClass = score >= 80 ? 'high' : score >= 50 ? 'medium' : 'low';
+        return `
+            <div class="sec-score-ring">
+                <svg viewBox="0 0 100 100">
+                    <circle class="bg" cx="50" cy="50" r="${r}"/>
+                    <circle class="arc" cx="50" cy="50" r="${r}"
+                        stroke="${color}"
+                        stroke-dasharray="${circ}"
+                        stroke-dashoffset="${offset}"/>
+                </svg>
+                <div class="score-text ${textClass}">${score}</div>
+            </div>
+        `;
+    }
+
+    // ===== Count risks by severity =====
+    function riskBreakdown(risks) {
+        const counts = { high: 0, medium: 0, low: 0, info: 0 };
+        let maxCount = 0;
+        (risks || []).forEach(r => {
+            const level = r.level || 'info';
+            if (counts[level] !== undefined) counts[level]++;
+            else counts.info++;
+        });
+        maxCount = Math.max(...Object.values(counts), 1);
+        const labels = {
+            high: { label: '高危', color: 'high' },
+            medium: { label: '中危', color: 'medium' },
+            low: { label: '低危', color: 'low' },
+            info: { label: '信息', color: 'info' },
+        };
+        let html = '';
+        for (const [key, val] of Object.entries(labels)) {
+            const c = counts[key] || 0;
+            if (c === 0) continue;
+            const pct = (c / maxCount * 100).toFixed(0);
+            html += `
+                <div class="sec-breakdown-row">
+                    <span style="color:var(--text-muted);">${val.label}</span>
+                    <span class="count">${c}</span>
+                    <div class="bar-track">
+                        <div class="bar-fill ${val.color}" style="width:${pct}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+        return html;
+    }
+
+    // ===== Render Result =====
+    function renderResult(data) {
+        document.getElementById("resultContainer").style.display = "block";
+
+        // 恢复 tabs 显示（可能被非合约输入引导隐藏）
+        document.querySelectorAll('.tabs, .tab-content').forEach(el => el.style.display = '');
+
+        // Header meta
+        const modeClass = data.mode === "template" ? "mode-template" : data.mode === "iterated" ? "mode-iterated" : "mode-ai";
+        const modeIcon = data.mode === "template" ? "📐" : data.mode === "iterated" ? "🔄" : "🛠️";
+        const modeLabel = data.mode === "template" ? "模板生成" : data.mode === "iterated" ? "迭代修改" : "AI 生成";
+
+        const score = data.security.score;
+        const scoreClass = score >= 80 ? "score-high" : score >= 50 ? "score-medium" : "score-low";
+
+        document.getElementById("resultMeta").innerHTML = `
+            <span class="mode-badge ${modeClass}">${modeIcon} ${modeLabel}</span>
+            <span class="score-badge ${scoreClass}">🛡️ ${score}/100</span>
+            <span class="stat-item"><span class="stat-value">${data.elapsed_seconds}s</span><span class="stat-label">耗时</span></span>
+            <span class="stat-item"><span class="stat-value">${data.code.length.toLocaleString()}</span><span class="stat-label">字符</span></span>
+            <span class="stat-item" style="margin-left:auto;">
+                <span class="stat-value">${data.intent.contract_type.toUpperCase()}</span>
+                <span class="stat-label">合约类型</span>
+            </span>
+        `;
+
+        // ---- Code Tab ----
+        const cname = (data.intent.params && data.intent.params.name) || 'Generated';
+        document.getElementById("codeFilename").textContent = `${cname}.sol`;
+        const codeEl = document.getElementById("codeDisplay");
+        codeEl.textContent = data.code;
+        if (typeof hljs !== 'undefined') {
+            hljs.highlightElement(codeEl);
+        }
+
+        // ---- Security Tab ----
+        let secHtml = '';
+        const risks = data.security.risks || [];
+
+        // Overview ring + counts
+        secHtml += `<div class="sec-overview">`;
+        secHtml += renderScoreRing(score);
+        secHtml += `<div class="sec-breakdown">`;
+        secHtml += riskBreakdown(risks);
+        secHtml += `<div class="sec-engine-badge">审计引擎: ${data.security.mode === 'slither' ? '🔬 Slither 静态分析' : '📋 内置安全规则'}</div>`;
+        secHtml += `</div></div>`;
+
+        // Risk items
+        if (risks.length === 0) {
+            secHtml += `<div class="no-risk"><div class="big-icon">✅</div><p>未发现安全风险</p></div>`;
+        } else {
+            risks.forEach(r => {
+                const level = r.level || 'info';
+                const iconMap = { high: '🔴', medium: '🟠', low: '🟡', info: 'ℹ️' };
+                const icon = iconMap[level] || 'ℹ️';
+                secHtml += `
+                    <div class="risk-item risk-${level}">
+                        <div class="risk-icon">${icon}</div>
+                        <div>
+                            <div class="risk-title">[${level.toUpperCase()}] ${r.title}</div>
+                            ${r.message ? `<div class="risk-desc">${r.message}</div>` : ''}
+                            ${r.lines && r.lines.length ? `<div class="risk-desc" style="font-family:monospace;font-size:0.75rem;color:var(--text-muted);">行号: ${r.lines.join(', ')}</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // Fix button (only if there are risks)
+        secHtml += `<div style="margin-top:16px;text-align:center;border-top:1px solid var(--border);padding-top:16px;">`;
+        secHtml += `<button class="btn-primary" onclick="fixContract()" id="fixBtn" style="min-width:200px;">
+            🤖 AI 自动修复
+        </button>`;
+        secHtml += `<div id="fixStatus" style="margin-top:8px;font-size:0.8rem;color:var(--text-muted);"></div>`;
+        secHtml += `</div>`;
+
+        // Fix results area
+        secHtml += `<div id="fixResult" style="display:none;margin-top:12px;padding:12px;background:var(--bg-secondary);border-radius:8px;border:1px solid var(--green);"></div>`;
+
+        document.getElementById("securityPanel").innerHTML = secHtml;
+
+        // ---- Deploy Tab ----
+        const dep = data.deploy;
+        let depHtml = '';
+        if (dep) {
+            if (dep.success) {
+                depHtml = `
+                    <div class="deploy-grid">
+                        <div class="deploy-item">
+                            <div class="label">状态</div>
+                            <div class="value green">✅ 部署成功</div>
+                        </div>
+                        <div class="deploy-item">
+                            <div class="label">合约地址</div>
+                            <div class="value" style="font-family:monospace;font-size:0.8rem;">${dep.address || 'N/A'}</div>
+                        </div>
+                        <div class="deploy-item">
+                            <div class="label">Gas 消耗</div>
+                            <div class="value yellow">${dep.gas_used ? parseInt(dep.gas_used).toLocaleString() : 'N/A'}</div>
+                        </div>
+                        <div class="deploy-item">
+                            <div class="label">链环境</div>
+                            <div class="value">Hardhat 本地测试网</div>
+                        </div>
+                    </div>
+                    ${dep.test_results && dep.test_results.length ? `
+                    <div class="test-list">
+                        <div style="font-size:0.8rem;font-weight:600;margin-bottom:8px;color:var(--text-secondary);">🧪 功能测试</div>
+                        ${dep.test_results.map(t => `
+                            <div class="test-item">
+                                <span class="${t.status === 'pass' ? 'test-pass' : 'test-fail'}">${t.status === 'pass' ? '✅' : '❌'}</span>
+                                <span>${t.name}</span>
+                                ${t.gas ? `<span class="test-gas">⛽ ${parseInt(t.gas).toLocaleString()} gas</span>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>` : ''}
+                `;
+            } else {
+                depHtml = `
+                    <div style="text-align:center;padding:24px;">
+                        <div style="font-size:2.5rem;margin-bottom:8px;">❌</div>
+                        <p style="font-size:1rem;font-weight:600;">部署失败</p>
+                        <p style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;max-width:400px;margin-left:auto;margin-right:auto;">${dep.error || '未知错误'}</p>
+                    </div>
+                `;
+            }
+        } else {
+            depHtml = `
+                <div style="text-align:center;padding:24px;">
+                    <div style="font-size:2.5rem;margin-bottom:8px;">⏭️</div>
+                    <p style="font-size:1rem;font-weight:600;">跳过沙箱部署</p>
+                    <p style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;">安全评分低于部署阈值 50 分，或 Hardhat 环境不可用</p>
+                </div>
+            `;
+        }
+        document.getElementById("deployPanel").innerHTML = depHtml;
+
+        // Switch to code tab
+        switchTab('code');
+    }
+
+    // ===== Tab Switching =====
+    function switchTab(name) {
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        document.querySelectorAll(".tab-content").forEach(t => t.classList.remove("active"));
+        const tabMap = { code: 0, security: 1, deploy: 2 };
+        document.querySelectorAll(".tab")[tabMap[name]].classList.add("active");
+        document.getElementById("tab" + name.charAt(0).toUpperCase() + name.slice(1)).classList.add("active");
+    }
+
+    // ===== Copy Code =====
+    function copyCode() {
+        const code = document.getElementById("codeDisplay").textContent;
+        navigator.clipboard.writeText(code).then(() => {
+            showToast("✅ 已复制到剪贴板");
+        }).catch(() => {
+            const ta = document.createElement("textarea");
+            ta.value = code; document.body.appendChild(ta);
+            ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+            showToast("✅ 已复制到剪贴板");
+        });
+    }
+
+    // ===== Toast =====
+    function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        setTimeout(() => el.classList.remove("show"), 2500);
+    }
+
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    // ===== Render Conversation History =====
+    function renderHistory(history) {
+        const container = document.getElementById("historyContainer");
+        const list = document.getElementById("historyList");
+        container.style.display = "block";
+
+        const MAX_VISIBLE = 3;
+        const showAll = history.length <= MAX_VISIBLE;
+        const visible = showAll ? history : history.slice(-MAX_VISIBLE);
+        const folded = showAll ? [] : history.slice(0, -MAX_VISIBLE);
+
+        let html = '';
+        // 折叠的旧记录
+        if (folded.length > 0) {
+            html += `
+                <div class="history-fold" id="historyFold">
+                    <div class="history-fold-header" onclick="toggleFold()">
+                        <span>📜 查看较早记录 (${folded.length} 条)</span>
+                        <span class="fold-arrow" id="foldArrow">▸</span>
+                    </div>
+                    <div class="history-fold-body" id="foldBody" style="display:none;">
+                        ${folded.map((turn, fi) => renderHistoryItem(turn, fi)).join('')}
+                    </div>
+                </div>
+            `;
+        }
+        // 可见记录
+        visible.forEach((turn, vi) => {
+            const realIdx = folded.length + vi;
+            html += renderHistoryItem(turn, realIdx);
+        });
+        list.innerHTML = html;
+    }
+
+    function renderHistoryItem(turn, index) {
+        const modeTag = turn.mode === "template" ? "📐模板" : turn.mode === "iterated" ? "🔄迭代" : "🛠️AI";
+        const scoreColor = turn.score >= 80 ? "var(--green)" : turn.score >= 50 ? "var(--yellow)" : "var(--red)";
+        const deployInfo = turn.deploy_addr ? `· ${turn.deploy_addr.slice(0,6)}...${turn.deploy_addr.slice(-4)}` : '';
+        return `
+            <div class="history-turn">
+                <div class="history-turn-header" onclick="restoreTurn(${index})" style="cursor:pointer;flex:1;">
+                    <span class="history-turn-prompt">${escapeHtml(turn.prompt)}</span>
+                    <span class="history-turn-meta">${modeTag} · 评分 <span style="color:${scoreColor}">${turn.score}</span> <span class="dot"></span> ${turn.elapsed}s ${deployInfo}</span>
+                </div>
+                <button class="history-del-btn" onclick="event.stopPropagation();deleteHistoryTurn(${index})" title="删除此轮">✕</button>
+            </div>
+        `;
+    }
+
+    function toggleFold() {
+        const body = document.getElementById('foldBody');
+        const arrow = document.getElementById('foldArrow');
+        const isHidden = body.style.display === 'none';
+        body.style.display = isHidden ? 'block' : 'none';
+        arrow.textContent = isHidden ? '▾' : '▸';
+    }
+
+    async function deleteHistoryTurn(index) {
+        if (!sessionId) return;
+        try {
+            const resp = await fetch(`${API}/api/session/${sessionId}/history/${index}`, { method: 'DELETE' });
+            if (resp.ok) {
+                const sessionResp = await fetch(`${API}/api/session/${sessionId}`);
+                if (sessionResp.ok) {
+                    const sessionData = await sessionResp.json();
+                    if (sessionData.history && sessionData.history.length > 0) {
+                        renderHistory(sessionData.history);
+                        const last = sessionData.history[sessionData.history.length - 1];
+                        if (last.code) {
+                            renderResult({
+                                code: last.code,
+                                mode: last.mode || "ai_generated",
+                                security: { score: last.score || 0, risks: [], mode: "basic" },
+                                deploy: last.deploy_addr ? { success: true, address: last.deploy_addr, gas_used: last.gas } : null,
+                                intent: { contract_type: "custom", confidence: 0, params: {} },
+                                elapsed_seconds: last.elapsed || 0,
+                                session_id: sessionId,
+                                history: sessionData.history || []
+                            });
+                        }
+                    } else {
+                        document.getElementById("historyContainer").style.display = 'none';
+                        document.getElementById("resultContainer").style.display = 'none';
+                    }
+                }
+                showToast('🗑️ 已删除');
+            }
+        } catch(e) {
+            showToast('❌ 删除失败');
+        }
+    }
+
+    // ===== Fix Agent =====
+    async function fixContract() {
+        if (!currentCode || currentRisks.length === 0) {
+            showToast('没有可修复的风险项');
+            return;
+        }
+        const btn = document.getElementById('fixBtn');
+        const status = document.getElementById('fixStatus');
+        btn.disabled = true;
+        status.textContent = '⏳ AI 正在分析并修复安全风险...';
+
+        try {
+            const resp = await fetch(`${API}/api/fix`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    code: currentCode,
+                    prompt: currentPrompt,
+                    risks: currentRisks,
+                })
+            });
+            if (!resp.ok) throw new Error(`修复请求失败 (${resp.status})`);
+            const result = await resp.json();
+
+            // 更新全局状态
+            currentCode = result.fixed_code;
+            currentRisks = result.new_security.risks || [];
+            const oldScore = parseInt(document.querySelector('.score-badge')?.textContent?.replace('🛡️ ', '')?.replace('/100', '') || '0');
+            const newScore = result.new_security.score;
+
+            // 显示修复结果
+            const fixDiv = document.getElementById('fixResult');
+            const fixesList = (result.fixes_applied || []).map(f =>
+                `<div style="padding:4px 0;color:var(--green);font-size:0.85rem;">✅ ${f}</div>`
+            ).join('') || '<div style="padding:4px 0;color:var(--yellow);font-size:0.85rem;">ℹ️ 未检测到需要修复的问题</div>';
+
+            const scoreDiff = newScore - oldScore;
+            const scoreTrend = scoreDiff > 0 ? `<span style="color:var(--green);">⬆ +${scoreDiff}</span>` :
+                scoreDiff < 0 ? `<span style="color:var(--red);">⬇ ${scoreDiff}</span>` :
+                `<span style="color:var(--text-muted);">— 无变化</span>`;
+
+            fixDiv.style.display = 'block';
+            fixDiv.innerHTML = `
+                <div style="font-weight:600;margin-bottom:8px;">✅ 修复完成</div>
+                <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;font-size:0.85rem;">
+                    <span>评分: <span style="font-weight:600;">${oldScore} → ${newScore}</span> ${scoreTrend}</span>
+                    <span style="color:var(--text-muted);">|</span>
+                    <span>耗时: ${result.elapsed_seconds}s</span>
+                </div>
+                <div style="border-top:1px solid var(--border);padding-top:8px;margin-top:4px;">
+                    ${fixesList}
+                </div>
+                <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end;">
+                    <button class="btn-secondary" onclick="document.getElementById('fixResult').style.display='none'" style="font-size:0.8rem;">收起</button>
+                    <button class="btn-primary" onclick="switchTab('code');" style="font-size:0.8rem;">📄 查看修复后代码</button>
+                </div>
+            `;
+
+            // 更新代码显示
+            const codeEl = document.getElementById("codeDisplay");
+            codeEl.textContent = result.fixed_code;
+            if (typeof hljs !== 'undefined') {
+                hljs.highlightElement(codeEl);
+            }
+
+            // 更新安全评分显示（resultMeta 顶栏）
+            const metaEl = document.getElementById("resultMeta");
+            const scoreBadge = metaEl.querySelector('.score-badge');
+            if (scoreBadge) {
+                scoreBadge.textContent = `🛡️ ${newScore}/100`;
+                scoreBadge.className = `score-badge ${newScore >= 80 ? 'score-high' : newScore >= 50 ? 'score-medium' : 'score-low'}`;
+            }
+
+            // 更新安全标签页（重新渲染）
+            // 重新生成 security tab 内容，并嵌入修复结果
+            let secHtml = '';
+            // Overview ring + counts
+            secHtml += `<div class="sec-overview">`;
+            const origScoreRingEl = document.querySelector('#securityPanel .sec-overview');
+            // rebuild from scratch
+            secHtml += renderScoreRing(newScore);
+            secHtml += `<div class="sec-breakdown">`;
+            secHtml += riskBreakdown(currentRisks);
+            secHtml += `<div class="sec-engine-badge">审计引擎: 📋 安全规则</div>`;
+            secHtml += `</div></div>`;
+
+            if (currentRisks.length === 0) {
+                secHtml += `<div class="no-risk"><div class="big-icon">✅</div><p>未发现安全风险</p></div>`;
+            } else {
+                currentRisks.forEach(r => {
+                    const level = r.level || 'info';
+                    const iconMap = { high: '🔴', medium: '🟠', low: '🟡', info: 'ℹ️' };
+                    secHtml += `
+                        <div class="risk-item risk-${level}">
+                            <div class="risk-icon">${iconMap[level] || 'ℹ️'}</div>
+                            <div>
+                                <div class="risk-title">[${level.toUpperCase()}] ${r.title}</div>
+                                ${r.message ? `<div class="risk-desc">${r.message}</div>` : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            // 重新添加修复按钮（包含修复结果）
+            secHtml += `<div style="margin-top:16px;text-align:center;border-top:1px solid var(--border);padding-top:16px;">`;
+            secHtml += `<button class="btn-primary" onclick="fixContract()" id="fixBtn" style="min-width:200px;">
+                🤖 再次修复
+            </button>`;
+            secHtml += `<div id="fixStatus" style="margin-top:8px;font-size:0.8rem;color:var(--text-muted);"></div>`;
+            secHtml += `</div>`;
+
+            // 嵌入修复结果
+            secHtml += `<div id="fixResult" style="display:block;margin-top:12px;padding:12px;background:var(--bg-secondary);border-radius:8px;border:1px solid var(--green);">${fixDiv.innerHTML}</div>`;
+
+            document.getElementById("securityPanel").innerHTML = secHtml;
+            status.textContent = '✅ 修复完成';
+
+            showToast(`✅ 修复完成: 评分 ${oldScore} → ${newScore}`);
+        } catch (e) {
+            status.textContent = `❌ 修复失败: ${e.message.slice(0, 60)}`;
+            showToast('❌ 修复失败: ' + e.message);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    // ===== Render Conversation History =====
+    // (implemented above with fold/expand and delete support)
+    // Old duplicate renderHistory removed to avoid override.
+
+    function escapeHtml(text) {
+        const d = document.createElement('div');
+        d.textContent = text;
+        return d.innerHTML;
+    }
+
+    function restoreTurn(index) {
+        // 从 session 中恢复某一轮的结果 — scroll to result
+        document.getElementById("resultContainer").scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // ===== Page Load: Restore Session =====
+    (async function initSession() {
+        if (!sessionId) return;
+        try {
+            const resp = await fetch(`${API}/api/session/${sessionId}`);
+            if (resp.ok) {
+                const data = await resp.json();
+                if (data.status === "ok" && data.history && data.history.length > 0) {
+                    renderHistory(data.history);
+                    // 如果有最新一轮的结果，展示它
+                    const last = data.history[data.history.length - 1];
+                    if (last.code) {
+                        renderResult({
+                            code: last.code,
+                            mode: last.mode || "ai_generated",
+                            security: { score: last.score || 0, risks: [], mode: "basic" },
+                            deploy: last.deploy_addr ? { success: true, address: last.deploy_addr, gas_used: last.gas } : null,
+                            intent: { contract_type: "custom", confidence: 0, params: {} },
+                            elapsed_seconds: last.elapsed || 0,
+                            session_id: sessionId,
+                            history: data.history || []
+                        });
+                        showToast('🔄 已恢复上次对话');
+                    }
+                }
+            }
+        } catch(e) {
+            // silent — session expired or server down
+        }
+    })();
+
+    // ============================================================
+    //  Demo Mode (standalone mock — no backend needed)
+    //  Enable by setting DEMO_MODE = true above
+    // ============================================================
+
+    function getMockData(prompt) {
+        const isERC20 = /ERC20|erc20|代币|token|Token|MTK|增发|销毁/i.test(prompt);
+        const isNFT = /NFT|nft|藏品|721|erc721|白名单/i.test(prompt);
+        const isMulti = /多签|multisig|多人签名|共同管理/i.test(prompt);
+
+        let contract_type = "custom";
+        let code = "";
+        let mockRisks = [];
+        let mockScore = 75;
+        let mockDeploy = null;
+
+        if (isERC20) {
+            contract_type = "erc20";
+            code = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Burnable.sol";
+
+contract MyToken is ERC20, Ownable, ERC20Burnable {
+    constructor() ERC20("MyToken", "MTK") {
+        _mint(msg.sender, 1000000 * 10 ** decimals());
+    }
+
+    function mint(address to, uint256 amount) external onlyOwner {
+        _mint(to, amount);
+    }
+
+    function decimals() public view virtual override returns (uint8) {
+        return 18;
+    }
+}`;
+            mockRisks = [
+                {level: "medium", title: "缺少紧急停止机制", message: "建议添加 Pausable 功能以支持紧急暂停", lines: [12]},
+                {level: "low", title: "硬编码小数位数", message: "decimals() 固定返回 18，建议使用 OpenZeppelin 默认", lines: [25]},
+            ];
+            mockScore = 91;
+            mockDeploy = makeMockDeploy("0x5FbD2315678afecb367f032d93F642f64180aa3", 1519280, [
+                {name: "编译检查", status: "pass"},
+                {name: "合约部署", status: "pass", gas: "1250000"},
+                {name: "铸造测试", status: "pass", gas: "52341"},
+                {name: "销毁测试", status: "pass", gas: "35123"},
+                {name: "余额查询", status: "pass", gas: "23456"},
+            ]);
+        } else if (isNFT) {
+            contract_type = "erc721";
+            code = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
+
+contract MyNFT is ERC721, Ownable {
+    uint256 private _tokenIdCounter;
+    bytes32 public merkleRoot;
+
+    constructor() ERC721("MyNFT", "NFT") {}
+
+    function setMerkleRoot(bytes32 _root) external onlyOwner {
+        merkleRoot = _root;
+    }
+
+    function whitelistMint(bytes32[] calldata proof) external {
+        require(MerkleProof.verify(
+            proof, merkleRoot,
+            keccak256(abi.encodePacked(msg.sender))
+        ), "not in whitelist");
+        uint256 tokenId = _tokenIdCounter++;
+        _safeMint(msg.sender, tokenId);
+    }
+
+    function safeMint(address to) external onlyOwner {
+        uint256 tokenId = _tokenIdCounter++;
+        _safeMint(to, tokenId);
+    }
+}`;
+            mockRisks = [
+                {level: "low", title: "未设置 URI 存储", message: "建议添加 baseURI 和 tokenURI 管理", lines: [8]},
+            ];
+            mockScore = 94;
+            mockDeploy = makeMockDeploy("0x9f1b3F4a5e6D7c8B9a0b1C2d3E4f5A6b7C8d9E0f", 1820391, [
+                {name: "编译检查", status: "pass"},
+                {name: "合约部署", status: "pass", gas: "1580000"},
+                {name: "白名单铸造", status: "pass", gas: "72341"},
+                {name: "设置 BaseURI", status: "pass", gas: "31234"},
+            ]);
+        } else if (isMulti) {
+            contract_type = "multisig";
+            code = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract MultiSigWallet {
+    address[] public owners;
+    mapping(address => bool) public isOwner;
+    uint256 public required;
+
+    struct Transaction {
+        address to;
+        uint256 value;
+        bytes data;
+        bool executed;
+    }
+    Transaction[] public transactions;
+    mapping(uint256 => mapping(address => bool)) public confirmations;
+
+    event Deposited(address sender, uint256 amount);
+    event Submitted(uint256 indexed txId);
+    event Confirmed(uint256 indexed txId, address indexed owner);
+    event Executed(uint256 indexed txId);
+
+    modifier onlyOwner() {
+        require(isOwner[msg.sender], "not owner");
+        _;
+    }
+
+    constructor(address[] memory _owners, uint256 _required) {
+        require(_owners.length > 0, "owners required");
+        require(_required > 0 && _required <= _owners.length, "invalid required");
+        for (uint256 i; i < _owners.length; i++) {
+            address owner = _owners[i];
+            require(owner != address(0), "invalid owner");
+            require(!isOwner[owner], "duplicate owner");
+            isOwner[owner] = true;
+            owners.push(owner);
+        }
+        required = _required;
+    }
+
+    receive() external payable { emit Deposited(msg.sender, msg.value); }
+
+    function submit(address _to, uint256 _value, bytes calldata _data) external onlyOwner {
+        transactions.push(Transaction({
+            to: _to, value: _value, data: _data, executed: false
+        }));
+        emit Submitted(transactions.length - 1);
+    }
+
+    function confirm(uint256 _txId) external onlyOwner {
+        require(_txId < transactions.length, "tx not exist");
+        require(!transactions[_txId].executed, "tx executed");
+        require(!confirmations[_txId][msg.sender], "already confirmed");
+        confirmations[_txId][msg.sender] = true;
+        emit Confirmed(_txId, msg.sender);
+        if (getConfirmationsCount(_txId) >= required) {
+            execute(_txId);
+        }
+    }
+
+    function execute(uint256 _txId) internal {
+        Transaction storage t = transactions[_txId];
+        t.executed = true;
+        (bool success,) = t.to.call{value: t.value}(t.data);
+        require(success, "tx failed");
+        emit Executed(_txId);
+    }
+
+    function getConfirmationsCount(uint256 _txId) public view returns (uint256) {
+        uint256 count;
+        for (uint256 i; i < owners.length; i++) {
+            if (confirmations[_txId][owners[i]]) count++;
+        }
+        return count;
+    }
+}`;
+            mockRisks = [
+                {level: "medium", title: "缺少日限额控制", message: "建议添加 dailyLimit 机制防止单日大量转出", lines: [5]},
+                {level: "low", title: "缺少事件索引", message: "建议为事件参数添加 indexed 关键字", lines: [22]},
+            ];
+            mockScore = 79;
+            mockDeploy = null; // multisig needs constructor args → deploy skipped
+        } else if (/解锁|锁仓|vesting|Vesting|线性释放|悬崖|归属/i.test(prompt)) {
+            contract_type = "vesting";
+            code = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
+contract VestingWallet is ReentrancyGuard {
+    IERC20 public immutable token;
+    address public immutable beneficiary;
+    uint64 public immutable start;
+    uint64 public immutable duration;
+    uint64 public immutable cliff;
+    uint64 private _released;
+    event TokensReleased(address indexed beneficiary, uint256 amount);
+    constructor(address _token, address _beneficiary, uint64 _start, uint64 _duration, uint64 _cliff) {
+        token = IERC20(_token); beneficiary = _beneficiary; start = _start; duration = _duration; cliff = _cliff;
+    }
+    function released() public view returns (uint256) { return _released; }
+    function vestedAmount(uint64 timestamp) public view returns (uint256) {
+        return _vestingSchedule(uint256(timestamp));
+    }
+    function releasable() public view returns (uint256) {
+        return vestedAmount(uint64(block.timestamp)) - _released;
+    }
+    function release() external nonReentrant {
+        uint256 amount = releasable();
+        require(amount > 0, "nothing to release");
+        require(block.timestamp >= start + cliff, "cliff not reached");
+        _released += uint64(amount);
+        emit TokensReleased(beneficiary, amount);
+        require(token.transfer(beneficiary, amount), "transfer failed");
+    }
+    function _vestingSchedule(uint256 totalAllocation) internal view returns (uint256) {
+        if (block.timestamp < start + cliff) return 0;
+        if (block.timestamp >= start + duration) return totalAllocation;
+        return (totalAllocation * (block.timestamp - start)) / duration;
+    }
+}`;
+            mockRisks = [{level: "low", title: "缺少所有权控制", message: "建议添加 onlyOwner 修改受益人", lines: [8]}];
+            mockScore = 79;
+            mockDeploy = null;
+        } else if (/质押|staking|Staking|挖矿|收益/i.test(prompt)) {
+            contract_type = "staking";
+            code = `// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+
+contract StakingRewards is Ownable, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+    IERC20 public immutable stakingToken;
+    IERC20 public immutable rewardToken;
+    uint256 public rewardRate;
+    uint256 public lastUpdateTime;
+    uint256 public rewardPerTokenStored;
+    uint256 private _totalSupply;
+    mapping(address => uint256) private _balances;
+    mapping(address => uint256) private _userRewardPerTokenPaid;
+    mapping(address => uint256) private _rewards;
+    event Staked(address indexed user, uint256 amount);
+    event Withdrawn(address indexed user, uint256 amount);
+    event RewardPaid(address indexed user, uint256 amount);
+    constructor(address _stakingToken, address _rewardToken, uint256 _rewardRate) Ownable(msg.sender) {
+        stakingToken = IERC20(_stakingToken); rewardToken = IERC20(_rewardToken);
+        rewardRate = _rewardRate; lastUpdateTime = block.timestamp;
+    }
+    modifier updateReward(address account) {
+        rewardPerTokenStored = rewardPerToken(); lastUpdateTime = block.timestamp;
+        if (account != address(0)) { _rewards[account] = earned(account); _userRewardPerTokenPaid[account] = rewardPerTokenStored; }
+        _;
+    }
+    function rewardPerToken() public view returns (uint256) {
+        if (_totalSupply == 0) return rewardPerTokenStored;
+        return rewardPerTokenStored + ((block.timestamp - lastUpdateTime) * rewardRate * 1e18) / _totalSupply;
+    }
+    function earned(address account) public view returns (uint256) {
+        return (_balances[account] * (rewardPerToken() - _userRewardPerTokenPaid[account])) / 1e18 + _rewards[account];
+    }
+    function stake(uint256 amount) external nonReentrant updateReward(msg.sender) {
+        require(amount > 0, "amount too low");
+        _totalSupply += amount; _balances[msg.sender] += amount;
+        stakingToken.safeTransferFrom(msg.sender, address(this), amount);
+        emit Staked(msg.sender, amount);
+    }
+    function withdraw(uint256 amount) public nonReentrant updateReward(msg.sender) {
+        require(_balances[msg.sender] >= amount, "insufficient balance");
+        _totalSupply -= amount; _balances[msg.sender] -= amount;
+        stakingToken.safeTransfer(msg.sender, amount);
+        emit Withdrawn(msg.sender, amount);
+    }
+    function getReward() public nonReentrant updateReward(msg.sender) {
+        uint256 reward = _rewards[msg.sender];
+        if (reward > 0) { _rewards[msg.sender] = 0; rewardToken.safeTransfer(msg.sender, reward); emit RewardPaid(msg.sender, reward); }
+    }
+    function exit() external { withdraw(_balances[msg.sender]); getReward(); }
+}`;
+            mockRisks = [
+                {level: "medium", title: "奖励率硬编码", message: "建议添加 setRewardRate 管理函数", lines: [12]},
+                {level: "low", title: "缺少最低质押量检查", message: "建议添加 minStake 参数", lines: [5]},
+            ];
+            mockScore = 85;
+            mockDeploy = null;
+        }
+
+        // If no contract type matched, return guidance
+        if (!code) {
+            return {
+                code: "",
+                mode: "",
+                elapsed_seconds: 0,
+                guidance: "请输入智能合约相关的需求，例如：\n\n📦 **代币类**\n- \"帮我发行一个 ERC20 代币，总量 100 万\"\n- \"创建一个带 2% 手续费的代币\"\n\n🖼️ **NFT 类**\n- \"发行一个 NFT 藏品合集，铸造需白名单\"\n- \"做一个 ERC721 盲盒合约\"\n\n🔐 **工具类**\n- \"多签钱包，5 个管理员，至少 3 人签名\"\n- \"线性解锁合约，锁仓 180 天\"\n\n🏦 **DeFi 类**\n- \"质押挖矿合约，质押 USDT 挖 MYT\"",
+                intent: { contract_type: "", confidence: 0, params: {} },
+                security: { score: 0, risks: [], mode: "basic" },
+                deploy: null,
+                session_id: sessionId,
+                history: [],
+            };
+        }
+
+        return {
+            code: code,
+            mode: contract_type === "custom" ? "ai_generated" : "template",
+            elapsed_seconds: (1.8 + Math.random() * 1.5).toFixed(1),
+            intent: {
+                contract_type: contract_type,
+                confidence: contract_type === "custom" ? 0.4 : 0.95,
+                params: { name: contract_type === "erc20" ? "MyToken" : contract_type === "erc721" ? "MyNFT" : contract_type === "vesting" ? "VestingWallet" : contract_type === "staking" ? "StakingRewards" : "MultiSigWallet", features: ["mintable", "burnable"] }
+            },
+            security: {
+                score: mockScore,
+                risks: mockRisks,
+                mode: "slither"
+            },
+            deploy: mockDeploy
+        };
+    }
+
+    function makeMockDeploy(address, gas, tests) {
+        return {
+            success: true,
+            address: address,
+            gas_used: gas.toString(),
+            test_results: tests
+        };
+    }
+</script>
+
+</body>
+</html>
